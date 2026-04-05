@@ -1,5 +1,5 @@
 ---
-"@trnr/gen-gen": major
+"@trnr/gen-gen": minor
 ---
 
 Remove typeMappingPresets; use FakerStrategy in your data-gen file instead.

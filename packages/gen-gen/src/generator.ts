@@ -484,8 +484,8 @@ function toFakerOverrideSpec(input: FakerOverrideInput, sourceKey = ""): FakerOv
     // Zero-arg arrow function: extract the body expression to inline it
     const fnStr = input.toString();
 
-    // Expression-body arrow: () => expr
-    const exprBodyMatch = fnStr.match(/^\(\)\s*=>\s*(.+)$/s);
+    // Expression-body arrow: () => expr (not block-body arrows starting with {)
+    const exprBodyMatch = fnStr.match(/^\(\)\s*=>\s*([^{].+)$/s);
     if (exprBodyMatch?.[1]) {
       return {
         sourceKey,

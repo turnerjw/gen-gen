@@ -52,6 +52,7 @@ const FakerStrategy = (ctx: FakerStrategyContext) => {
 - Update `skills/test-with-gen-gen/REFERENCE.md` FakerStrategy section
 - Update `packages/gen-gen/README.md` FakerStrategy examples
 - Update existing changeset message if it references FakerStrategy
+- Update website docs that reference FakerStrategy: `getting-started.md`, `configuration.md`, `api.md`, `examples.md`, `vite-plugin.md`
 
 ## 2. Website docs: Working with LLMs
 

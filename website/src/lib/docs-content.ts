@@ -9,6 +9,7 @@ import troubleshootingMd from "@/content/docs/troubleshooting.md?raw";
 import usingGeneratorsMd from "@/content/docs/using-generators.md?raw";
 import vitePluginMd from "@/content/docs/vite-plugin.md?raw";
 import whyGenGenMd from "@/content/docs/why-gen-gen.md?raw";
+import workingWithLlmsMd from "@/content/docs/working-with-llms.md?raw";
 
 const rawByPath: Record<string, string> = {
   "website/src/content/docs/api.md": apiMd,
@@ -20,6 +21,7 @@ const rawByPath: Record<string, string> = {
   "website/src/content/docs/using-generators.md": usingGeneratorsMd,
   "website/src/content/docs/vite-plugin.md": vitePluginMd,
   "website/src/content/docs/why-gen-gen.md": whyGenGenMd,
+  "website/src/content/docs/working-with-llms.md": workingWithLlmsMd,
 };
 
 /**

@@ -13,6 +13,7 @@ import { Route as PlaygroundRouteImport } from './routes/playground'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
+import { Route as DocsWorkingWithLlmsRouteImport } from './routes/docs.working-with-llms'
 import { Route as DocsWhyGenGenRouteImport } from './routes/docs.why-gen-gen'
 import { Route as DocsVitePluginRouteImport } from './routes/docs.vite-plugin'
 import { Route as DocsUsingGeneratorsRouteImport } from './routes/docs.using-generators'
@@ -41,6 +42,11 @@ const IndexRoute = IndexRouteImport.update({
 const DocsIndexRoute = DocsIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsWorkingWithLlmsRoute = DocsWorkingWithLlmsRouteImport.update({
+  id: '/working-with-llms',
+  path: '/working-with-llms',
   getParentRoute: () => DocsRoute,
 } as any)
 const DocsWhyGenGenRoute = DocsWhyGenGenRouteImport.update({
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/docs/using-generators': typeof DocsUsingGeneratorsRoute
   '/docs/vite-plugin': typeof DocsVitePluginRoute
   '/docs/why-gen-gen': typeof DocsWhyGenGenRoute
+  '/docs/working-with-llms': typeof DocsWorkingWithLlmsRoute
   '/docs/': typeof DocsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/docs/using-generators': typeof DocsUsingGeneratorsRoute
   '/docs/vite-plugin': typeof DocsVitePluginRoute
   '/docs/why-gen-gen': typeof DocsWhyGenGenRoute
+  '/docs/working-with-llms': typeof DocsWorkingWithLlmsRoute
   '/docs': typeof DocsIndexRoute
 }
 export interface FileRoutesById {
@@ -132,6 +140,7 @@ export interface FileRoutesById {
   '/docs/using-generators': typeof DocsUsingGeneratorsRoute
   '/docs/vite-plugin': typeof DocsVitePluginRoute
   '/docs/why-gen-gen': typeof DocsWhyGenGenRoute
+  '/docs/working-with-llms': typeof DocsWorkingWithLlmsRoute
   '/docs/': typeof DocsIndexRoute
 }
 export interface FileRouteTypes {
@@ -149,6 +158,7 @@ export interface FileRouteTypes {
     | '/docs/using-generators'
     | '/docs/vite-plugin'
     | '/docs/why-gen-gen'
+    | '/docs/working-with-llms'
     | '/docs/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/docs/using-generators'
     | '/docs/vite-plugin'
     | '/docs/why-gen-gen'
+    | '/docs/working-with-llms'
     | '/docs'
   id:
     | '__root__'
@@ -178,6 +189,7 @@ export interface FileRouteTypes {
     | '/docs/using-generators'
     | '/docs/vite-plugin'
     | '/docs/why-gen-gen'
+    | '/docs/working-with-llms'
     | '/docs/'
   fileRoutesById: FileRoutesById
 }
@@ -215,6 +227,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/docs/'
       preLoaderRoute: typeof DocsIndexRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/docs/working-with-llms': {
+      id: '/docs/working-with-llms'
+      path: '/working-with-llms'
+      fullPath: '/docs/working-with-llms'
+      preLoaderRoute: typeof DocsWorkingWithLlmsRouteImport
       parentRoute: typeof DocsRoute
     }
     '/docs/why-gen-gen': {
@@ -293,6 +312,7 @@ interface DocsRouteChildren {
   DocsUsingGeneratorsRoute: typeof DocsUsingGeneratorsRoute
   DocsVitePluginRoute: typeof DocsVitePluginRoute
   DocsWhyGenGenRoute: typeof DocsWhyGenGenRoute
+  DocsWorkingWithLlmsRoute: typeof DocsWorkingWithLlmsRoute
   DocsIndexRoute: typeof DocsIndexRoute
 }
 
@@ -306,6 +326,7 @@ const DocsRouteChildren: DocsRouteChildren = {
   DocsUsingGeneratorsRoute: DocsUsingGeneratorsRoute,
   DocsVitePluginRoute: DocsVitePluginRoute,
   DocsWhyGenGenRoute: DocsWhyGenGenRoute,
+  DocsWorkingWithLlmsRoute: DocsWorkingWithLlmsRoute,
   DocsIndexRoute: DocsIndexRoute,
 }
 

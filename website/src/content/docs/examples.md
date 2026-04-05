@@ -126,10 +126,10 @@ When many types share the same conventions, use a `FakerStrategy` instead of rep
 // data-gen.ts
 const FakerStrategy = (ctx) => {
   if (ctx.propertyName === "email") {
-    return { expression: "faker.internet.email()", invokeMode: "raw" };
+    return () => faker.internet.email();
   }
   if (ctx.propertyName === "id" && ctx.typeText === "string") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   return undefined;
 };

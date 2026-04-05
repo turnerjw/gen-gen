@@ -299,10 +299,10 @@ For project-wide conventions, define a `FakerStrategy` function. It runs as a fa
 ```ts
 const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | undefined => {
   if (context.propertyName === "email") {
-    return { expression: "faker.internet.email()", invokeMode: "raw" };
+    return () => faker.internet.email();
   }
   if (context.propertyName === "id" && context.typeText === "string") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   return undefined;
 };

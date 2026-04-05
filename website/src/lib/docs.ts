@@ -81,6 +81,14 @@ export const docsNav: DocsNavItem[] = [
     keywords: ["vite", "plugin", "dev server", "build"],
     section: "Integration",
   },
+  {
+    title: "Working with LLMs",
+    to: "/docs/working-with-llms",
+    description: "Use AI coding agents to write tests with gen-gen generators.",
+    sourcePath: "website/src/content/docs/working-with-llms.md",
+    keywords: ["llm", "ai", "claude", "copilot", "agent", "skill"],
+    section: "Integration",
+  },
 
   // Help
   {

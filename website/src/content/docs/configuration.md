@@ -73,10 +73,10 @@ For project-wide conventions that go beyond individual property overrides, defin
 const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | undefined => {
   // Use semantic faker methods for known patterns
   if (context.propertyName === "email") {
-    return { expression: "faker.internet.email()", invokeMode: "raw" };
+    return () => faker.internet.email();
   }
   if (context.propertyName === "id" && context.typeText === "string") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   // Return undefined to use the default behavior
   return undefined;
@@ -103,8 +103,7 @@ Return one of:
 
 - `undefined` -- skip, use default behavior
 - A string expression (inserted as raw code)
-- An arrow function (same semantics as FakerOverrides values)
-- An object with `{ expression: string; invokeMode?: "raw" | "call" | "callWithFaker" }`
+- An arrow function (same semantics as FakerOverrides values, e.g., `() => faker.string.uuid()`)
 
 ### Priority order
 

@@ -22,7 +22,7 @@ const FakerOverrides: TypedFakerOverrides = {
 // Optional: global fallback for property patterns
 const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | undefined => {
   if (context.propertyName === "id" && context.typeText === "string") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   return undefined;
 };
@@ -66,7 +66,7 @@ Project-wide fallback function. Receives context about each property:
 - `typeText` — resolved TypeScript type
 - `aliasTypeText` — type alias name if it exists
 
-Return `{ expression, invokeMode }` or `undefined` to use defaults.
+Return a faker function (e.g., `() => faker.string.uuid()`) or `undefined` to use defaults.
 
 ## GenGenConfig options
 

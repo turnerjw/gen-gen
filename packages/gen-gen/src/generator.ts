@@ -11,12 +11,7 @@ export interface GenerateOptions {
 }
 
 export type FakerOverrideInput = string | ((faker: typeof import("@faker-js/faker").faker) => unknown);
-export type FakerStrategyResult =
-  | FakerOverrideInput
-  | {
-      expression: string;
-      invokeMode?: "raw" | "call" | "callWithFaker";
-    };
+export type FakerStrategyResult = FakerOverrideInput;
 export type FakerStrategyHook = (context: FakerStrategyContext) => FakerStrategyResult | undefined;
 
 export interface FakerStrategyContext {
@@ -478,10 +473,31 @@ function getObjectPropertyName(name: ts.PropertyName): string | null {
 
 function toFakerOverrideSpec(input: FakerOverrideInput, sourceKey = ""): FakerOverrideSpec {
   if (typeof input === "function") {
+    if (input.length > 0) {
+      return {
+        sourceKey,
+        expression: input.toString(),
+        invokeMode: "callWithFaker",
+      };
+    }
+
+    // Zero-arg arrow function: extract the body expression to inline it
+    const fnStr = input.toString();
+
+    // Expression-body arrow: () => expr (not block-body arrows starting with {)
+    const exprBodyMatch = fnStr.match(/^\(\)\s*=>\s*([^{].+)$/s);
+    if (exprBodyMatch?.[1]) {
+      return {
+        sourceKey,
+        expression: exprBodyMatch[1].trim(),
+        invokeMode: "raw",
+      };
+    }
+
     return {
       sourceKey,
-      expression: input.toString(),
-      invokeMode: input.length > 0 ? "callWithFaker" : "call",
+      expression: fnStr,
+      invokeMode: "call",
     };
   }
 
@@ -1480,14 +1496,6 @@ function resolveFakerStrategy(
 }
 
 function toFakerOverrideSpecFromStrategy(result: FakerStrategyResult): FakerOverrideSpec {
-  if (typeof result === "object" && result !== null && "expression" in result) {
-    return {
-      sourceKey: "<strategy>",
-      expression: result.expression,
-      invokeMode: result.invokeMode ?? "raw",
-    };
-  }
-
   return toFakerOverrideSpec(result, "<strategy>");
 }
 

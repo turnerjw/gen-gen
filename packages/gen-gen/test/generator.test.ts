@@ -451,10 +451,10 @@ import type { User } from "./types";
 
 const FakerStrategy = (context) => {
   if (context.rootTypeText === "User" && context.path === "id") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   if (context.path === "email") {
-    return { expression: "faker.internet.email()", invokeMode: "raw" };
+    return () => faker.internet.email();
   }
   return undefined;
 };
@@ -489,7 +489,7 @@ const FakerOverrides = {
 
 const FakerStrategy = (context) => {
   if (context.path === "id") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   return undefined;
 };
@@ -1119,10 +1119,45 @@ import type { User } from "./types";
 
 const FakerStrategy = (ctx) => {
   if (ctx.rootTypeText === "User" && ctx.path === "id") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   if (ctx.path === "email") {
-    return { expression: "faker.internet.email()", invokeMode: "raw" };
+    return () => faker.internet.email();
+  }
+  return undefined;
+};
+
+/**
+ * Generated below - DO NOT EDIT
+ */
+`,
+    });
+
+    const result = await generateDataFile({cwd, write: false});
+
+    expect(result.content).toContain("id: faker.string.uuid()");
+    expect(result.content).toContain("email: faker.internet.email()");
+    expect(result.content).toContain("age: faker.number.int({ min: 1, max: 1000 })");
+  });
+
+  test("applies FakerStrategy that returns arrow functions instead of expression objects", async () => {
+    const cwd = await createFixture({
+      "types.ts": `
+export type User = {
+  id: string;
+  email: string;
+  age: number;
+};
+`,
+      "data-gen.ts": `
+import type { User } from "./types";
+
+const FakerStrategy = (ctx) => {
+  if (ctx.rootTypeText === "User" && ctx.path === "id") {
+    return () => faker.string.uuid();
+  }
+  if (ctx.path === "email") {
+    return () => faker.internet.email();
   }
   return undefined;
 };

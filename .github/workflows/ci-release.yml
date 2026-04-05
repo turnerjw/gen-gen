@@ -1,0 +1,23 @@
+name: CI (Release)
+
+on:
+  pull_request_target:
+    branches:
+      - main
+
+jobs:
+  quality:
+    name: Quality Gates
+    if: github.head_ref == 'changeset-release/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip
+        run: echo "Version Packages PR — code already validated in source PRs"
+
+  changeset:
+    name: Changeset Required
+    if: github.head_ref == 'changeset-release/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip
+        run: echo "Version Packages PR — no changeset needed"

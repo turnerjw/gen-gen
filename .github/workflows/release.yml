@@ -16,7 +16,6 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
-    environment: npm
     steps:
       - name: Generate token
         id: app-token

@@ -36,20 +36,30 @@ jobs:
   changeset:
     name: Changeset Required
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
+    if: github.event_name == 'pull_request'
     steps:
+      - name: Skip for Version Packages PR
+        if: github.head_ref == 'changeset-release/main'
+        run: echo "Version Packages PR — no changeset needed"
+
       - name: Checkout
+        if: github.head_ref != 'changeset-release/main'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Setup Bun
+        if: github.head_ref != 'changeset-release/main'
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
       - name: Install dependencies
+        if: github.head_ref != 'changeset-release/main'
         run: bun install --frozen-lockfile
 
       - name: Enforce changeset for user-facing changes
-        run: bunx changeset status --since=origin/${{ github.base_ref }}
+        if: github.head_ref != 'changeset-release/main'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bunx changeset status --since=origin/$BASE_REF

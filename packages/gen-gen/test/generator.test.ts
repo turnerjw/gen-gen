@@ -451,10 +451,10 @@ import type { User } from "./types";
 
 const FakerStrategy = (context) => {
   if (context.rootTypeText === "User" && context.path === "id") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   if (context.path === "email") {
-    return { expression: "faker.internet.email()", invokeMode: "raw" };
+    return () => faker.internet.email();
   }
   return undefined;
 };
@@ -489,7 +489,7 @@ const FakerOverrides = {
 
 const FakerStrategy = (context) => {
   if (context.path === "id") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   return undefined;
 };
@@ -1119,10 +1119,10 @@ import type { User } from "./types";
 
 const FakerStrategy = (ctx) => {
   if (ctx.rootTypeText === "User" && ctx.path === "id") {
-    return { expression: "faker.string.uuid()", invokeMode: "raw" };
+    return () => faker.string.uuid();
   }
   if (ctx.path === "email") {
-    return { expression: "faker.internet.email()", invokeMode: "raw" };
+    return () => faker.internet.email();
   }
   return undefined;
 };

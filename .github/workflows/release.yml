@@ -40,9 +40,6 @@ jobs:
       - name: Build
         run: bun run build
 
-      - name: Update npm
-        run: npm install -g npm@latest
-
       - name: Create Release PR or Publish
         uses: changesets/action@v1
         with:
@@ -52,4 +49,5 @@ jobs:
           title: "chore: version packages"
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true

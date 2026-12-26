@@ -148,7 +148,7 @@ async function outcome(run: typeof generateDataFile, cwd: string) {
 }
 
 /**
- * The one difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
+ * One difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
  * parentheses `actual` has around those casts to the published output, and changes nothing else.
  */
 function withFixedArrays(published: string, actual: string): string {
@@ -168,6 +168,19 @@ function withFixedArrays(published: string, actual: string): string {
     fixed += added;
   }
   return fixed;
+}
+
+/**
+ * Another difference: 0.2.0 named types that the input doesn't import by full path. The random files
+ * only have `types.ts` to import from.
+ */
+function withRelativeImports<T extends {content?: string; warnings?: string[]}>(expected: T, cwd: string): T {
+  const relative = (text: string): string => text.replaceAll(`import("${cwd}/types")`, 'import("./types")');
+  return {
+    ...expected,
+    ...(expected.content !== undefined && {content: relative(expected.content)}),
+    ...(expected.warnings && {warnings: expected.warnings.map(relative)}),
+  };
 }
 
 /** Syntax errors in the generated section. The input above it can be broken on purpose. */
@@ -193,7 +206,7 @@ describe("parity with published 0.2.0", () => {
       const {types, input} = inputFiles(seed);
       await fs.writeFile(path.join(cwd, "types.ts"), types);
       await fs.writeFile(path.join(cwd, "data-gen.ts"), input);
-      const expected = await outcome(published as typeof generateDataFile, cwd);
+      const expected = withRelativeImports(await outcome(published as typeof generateDataFile, cwd), cwd);
       const actual = await outcome(generateDataFile, cwd);
       if ("content" in expected && "content" in actual) {
         const fixed = withFixedArrays(expected.content, actual.content);

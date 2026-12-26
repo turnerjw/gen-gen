@@ -18,6 +18,8 @@ The CLI's watch mode and the Vite plugin share two modules. `watch-schedule.ts` 
 |---|---|
 | `generator.ts` | `generateDataFile`: reads the data-gen file, creates the TypeScript program, and writes the result. |
 | `generate-source.ts` | Collects targets, overrides, strategy and config from the program and runs the Blood core. Uses no Node modules, because the website's playground runs it too. |
+| `type-reader.ts` | Describes types to the Blood core. |
+| `type-text.ts` | Writes types as `data-gen.ts` can name them, with TypeScript's own module specifiers. |
 | `cli.ts` | Thin entry point. Calls `main()` from `cli-core.ts` and handles top-level errors. |
 | `cli-core.ts` | Argument parsing (`parseArgs`), help text, watch mode runtime (`createWatchModeRuntime`, `runWatchMode`). |
 | `vite-plugin.ts` | Vite plugin factory (`createGenGenPlugin` / `genGenPlugin`). Tracks watched files, handles `configureServer` watcher integration. |

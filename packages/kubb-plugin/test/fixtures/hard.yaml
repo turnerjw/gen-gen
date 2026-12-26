@@ -1,0 +1,240 @@
+openapi: 3.1.0
+info: {title: Hard, version: 1.0.0}
+paths:
+  /users/{user-id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      parameters:
+        - {name: user-id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 50}}
+        - {name: X-Trace, in: header, schema: {type: string}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/User'}}}}
+        '404': {description: no, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    post:
+      operationId: updateUser
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/User'}}
+          application/x-www-form-urlencoded: {schema: {type: object, required: [email], properties: {email: {type: string, format: email}}}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/User'}}}}}
+        '204': {description: none}
+  /files/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, format: int32}}
+    get:
+      operationId: download-file
+      parameters:
+        - {name: session, in: cookie, required: true, schema: {type: string, minLength: 5, maxLength: 5}}
+        - {name: 'sort[by]', in: query, schema: {type: string, enum: [name, size]}}
+      responses:
+        '200': {description: ok, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        '400': {description: no, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        default: {description: no, content: {text/plain: {schema: {type: string}}}}
+    put:
+      operationId: uploadFile
+      requestBody:
+        content:
+          multipart/form-data: {schema: {type: object, required: [file, name], properties: {file: {type: string, format: binary}, name: {type: string}}}}
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, required: [item, animal], properties: {item: {$ref: '#/components/schemas/Animal'}, animal: {type: [string, 'null'], format: email}}}
+        '202': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/Animal'}}}}
+components:
+  schemas:
+    User:
+      type: object
+      required: [id, email, name, status, profile, tags, readOnlyId]
+      properties:
+        id: {type: string, format: uuid}
+        readOnlyId: {type: integer, readOnly: true}
+        email: {type: string, format: email}
+        name: {type: string, minLength: 3, maxLength: 12}
+        sku: {type: string, pattern: '^[A-Z]{3}-\d{4}$'}
+        score: {type: number, minimum: 0, exclusiveMaximum: 1}
+        step: {type: integer, multipleOf: 5, minimum: 10, maximum: 40}
+        status: {$ref: '#/components/schemas/user-status'}
+        inlineStatus: {type: string, enum: [a, b]}
+        profile: {$ref: '#/components/schemas/Profile'}
+        tags: {type: array, minItems: 2, maxItems: 4, items: {$ref: '#/components/schemas/Tag'}}
+        created: {type: string, format: date-time}
+        birthday: {type: string, format: date}
+        manager: {$ref: '#/components/schemas/User'}
+        nick: {type: [string, 'null']}
+        meta: {type: object, additionalProperties: {type: string}}
+    Profile:
+      type: object
+      required: [bio]
+      properties:
+        bio: {type: string, examples: ['Likes cats']}
+        site: {type: string, format: uri}
+    Tag: {type: object, required: [label], properties: {label: {type: string}}}
+    user-status: {type: string, enum: [active, inactive]}
+    Error: {type: object, required: [message], properties: {message: {type: string}}}
+    Base: {type: object, required: [kind], properties: {kind: {type: string}}}
+    Cat: {allOf: [{$ref: '#/components/schemas/Base'}, {type: object, required: [kind, meow], properties: {kind: {const: cat}, meow: {type: boolean}}}]}
+    Dog: {type: object, required: [kind, bark], properties: {kind: {type: string, enum: [dog]}, bark: {type: integer}}}
+    Animal: {oneOf: [{$ref: '#/components/schemas/Cat'}, {$ref: '#/components/schemas/Dog'}], discriminator: {propertyName: kind}}
+    Node: {type: object, required: [value, children], properties: {value: {type: string}, children: {type: array, items: {$ref: '#/components/schemas/Node'}}}}
+    Json: {anyOf: [{type: string}, {type: array, items: {$ref: '#/components/schemas/Json'}}]}
+    123-weird name: {type: object, required: [a-b], properties: {a-b: {type: string}, 'c d': {type: integer}}}
+    Users: {type: array, items: {$ref: '#/components/schemas/User'}}
+    NullableTag: {oneOf: [{$ref: '#/components/schemas/Tag'}, {type: 'null'}]}
+    Pair: {type: array, prefixItems: [{type: string}, {type: integer}], minItems: 2, maxItems: 2}
+    Formats:
+      type: object
+      required: [email, uri, uuid, ipv4, ipv6, dateTime, date, time, hostname, duration, jsonPointer, iri, shortEmail, longUrl, base64]
+      properties:
+        email: {type: string, format: email}
+        uri: {type: string, format: uri}
+        uuid: {type: string, format: uuid}
+        ipv4: {type: string, format: ipv4}
+        ipv6: {type: string, format: ipv6}
+        dateTime: {type: string, format: date-time}
+        date: {type: string, format: date}
+        time: {type: string, format: time}
+        hostname: {type: string, format: hostname}
+        duration: {type: string, format: duration}
+        jsonPointer: {type: string, format: json-pointer}
+        iri: {type: string, format: uri-reference}
+        shortEmail: {type: string, format: email, maxLength: 20}
+        longUrl: {type: string, format: uri, minLength: 60}
+        base64: {type: string, contentEncoding: base64}
+        plate: {type: string, format: license-plate, examples: ['AB-123', 'CD-456']}
+        birthYear: {type: integer, format: int64, minimum: 1900, maximum: 2020}
+    Patterns:
+      type: object
+      required: [slug, phone, hex, words, either, unicode, bounded, anywhere, dot, lookahead, escaped]
+      properties:
+        slug: {type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'}
+        phone: {type: string, pattern: '^\+?[1-9]\d{1,14}$'}
+        hex: {type: string, pattern: '^#[0-9a-fA-F]{6}$'}
+        words: {type: string, pattern: '^\w+\s\w+$'}
+        either: {type: string, pattern: '^(foo|bar)-(1|2)$'}
+        unicode: {type: string, pattern: '^\p{Lu}[a-z]+$', examples: ['Ada', 'no match']}
+        bounded: {type: string, pattern: '^[a-z]+$', minLength: 4, maxLength: 6}
+        anywhere: {type: string, pattern: 'x/y'}
+        dot: {type: string, pattern: '^.+@.+$'}
+        lookahead: {type: string, pattern: '^(?=.*[0-9])[a-z0-9]{4,}$'}
+        escaped: {type: string, pattern: '^"\\[`$]\{$'}
+    Numbers:
+      type: object
+      required: [any, small, negative, above, below, tiny, cents, step, int8, float, oddStep, exact, huge]
+      properties:
+        any: {type: number}
+        small: {type: number, exclusiveMinimum: 0, exclusiveMaximum: 0.001}
+        negative: {type: integer, maximum: -5}
+        above: {type: integer, exclusiveMinimum: 10}
+        below: {type: number, exclusiveMaximum: 0}
+        tiny: {type: integer, minimum: 3, maximum: 3}
+        cents: {type: number, multipleOf: 0.01, minimum: 1, maximum: 2}
+        step: {type: integer, multipleOf: 7, exclusiveMinimum: 7, maximum: 22}
+        int8: {type: integer, format: int8, minimum: 100}
+        float: {type: number, format: float, minimum: 1.5, maximum: 1.75}
+        oddStep: {type: integer, multipleOf: 1.5, minimum: 1, maximum: 10}
+        exact: {const: 42}
+        huge: {type: integer, minimum: 1000000}
+    Lists:
+      type: object
+      required: [unique, uniqueEnum, empty, exact, nested, objects, mixed, uniqueObjects, atMost]
+      properties:
+        unique: {type: array, uniqueItems: true, minItems: 3, items: {type: integer, minimum: 1, maximum: 4}}
+        uniqueEnum: {type: array, uniqueItems: true, items: {type: string, enum: [a, b]}}
+        empty: {type: array, maxItems: 0, items: {type: string}}
+        exact: {type: array, minItems: 5, maxItems: 5, items: {type: string}}
+        nested: {type: array, items: {type: array, minItems: 2, items: {type: number}}}
+        objects: {type: array, items: {type: object, required: [a], properties: {a: {type: string}, deeper: {type: array, items: {type: object, required: [b], properties: {b: {type: integer}}}}}}}
+        mixed: {type: array, items: {oneOf: [{type: string}, {type: object, required: [n], properties: {n: {type: number}}}]}}
+        uniqueObjects: {type: array, uniqueItems: true, minItems: 1, items: {type: object, required: [role], properties: {role: {type: string, enum: [admin, user]}}}}
+        atMost: {type: array, maxItems: 2, items: {type: boolean}}
+    Records:
+      type: object
+      required: [atLeast, closed, nested]
+      properties:
+        atLeast: {type: object, minProperties: 2, additionalProperties: {type: integer}}
+        closed: {type: object, additionalProperties: false, properties: {a: {type: string}}}
+        nested: {type: object, additionalProperties: {$ref: '#/components/schemas/Tag'}}
+        free: {}
+        most: {type: object, maxProperties: 1, required: [b], properties: {a: {type: string}, b: {type: string}, c: {type: string}}}
+    Deep:
+      type: object
+      required: [a]
+      properties:
+        a:
+          type: object
+          required: [b]
+          properties:
+            b:
+              type: object
+              required: [c]
+              properties:
+                c:
+                  type: object
+                  required: [d]
+                  properties:
+                    d:
+                      type: object
+                      required: [e]
+                      properties:
+                        e:
+                          type: object
+                          required: [f]
+                          properties:
+                            f:
+                              type: object
+                              required: [g]
+                              properties:
+                                g:
+                                  type: array
+                                  items: {type: object, required: [email], properties: {email: {type: string, format: email}}}
+    Nullables:
+      type: object
+      required: [text, status, tag, list, choice, email]
+      properties:
+        text: {type: [string, 'null'], minLength: 2, maxLength: 3}
+        status: {oneOf: [{$ref: '#/components/schemas/user-status'}, {type: 'null'}]}
+        tag: {oneOf: [{$ref: '#/components/schemas/Tag'}, {type: 'null'}]}
+        list: {type: [array, 'null'], items: {type: string}}
+        choice: {oneOf: [{type: string}, {type: integer}, {type: 'null'}]}
+        email: {type: [string, 'null'], format: email}
+    MaybeStatus: {oneOf: [{$ref: '#/components/schemas/user-status'}, {type: 'null'}]}
+    Merged:
+      allOf:
+        - {$ref: '#/components/schemas/Profile'}
+        - {type: object, required: [site, age], properties: {age: {type: integer, minimum: 18}, bio: {type: string, minLength: 5, maxLength: 9}}}
+        - {type: object, properties: {age: {type: integer, maximum: 21}}}
+    MergedChoice:
+      allOf:
+        - {$ref: '#/components/schemas/Tag'}
+        - {oneOf: [{type: object, required: [x], properties: {x: {type: integer}}}, {type: object, required: [y], properties: {y: {type: string}}}]}
+    Shape:
+      oneOf: [{$ref: '#/components/schemas/Circle'}, {$ref: '#/components/schemas/Square'}, {$ref: '#/components/schemas/Group'}]
+      discriminator: {propertyName: type, mapping: {circle: '#/components/schemas/Circle', square: '#/components/schemas/Square', group: '#/components/schemas/Group'}}
+    Circle: {type: object, required: [type, radius], properties: {type: {type: string, enum: [circle]}, radius: {type: number, minimum: 0}}}
+    Square: {type: object, required: [type, side], properties: {type: {type: string, enum: [square]}, side: {type: number, minimum: 0}}}
+    Group: {type: object, required: [type, shapes, first], properties: {type: {type: string, enum: [group]}, shapes: {type: array, minItems: 1, items: {$ref: '#/components/schemas/Shape'}}, first: {$ref: '#/components/schemas/Shape'}}}
+    Expression:
+      oneOf:
+        - {type: number}
+        - {type: object, required: [left, right], properties: {left: {$ref: '#/components/schemas/Expression'}, right: {$ref: '#/components/schemas/Expression'}}}
+    Author: {type: object, required: [name, books], properties: {name: {type: string}, books: {type: array, items: {$ref: '#/components/schemas/Book'}}}}
+    Book: {type: object, required: [title, author, sequel], properties: {title: {type: string}, author: {$ref: '#/components/schemas/Author'}, sequel: {oneOf: [{$ref: '#/components/schemas/Book'}, {type: 'null'}]}}}
+    LinkedList: {type: object, required: [next], properties: {next: {oneOf: [{$ref: '#/components/schemas/LinkedList'}, {type: 'null'}]}, inner: {type: object, required: [list], properties: {list: {$ref: '#/components/schemas/LinkedList'}}}}}
+    MaybeTree: {type: [object, 'null'], required: [left], properties: {left: {$ref: '#/components/schemas/MaybeTree'}}}
+    class: {type: object, required: [function], properties: {function: {type: string}, "it's": {type: string}, 'say "hi"': {type: string}, '1st': {type: integer}, '': {type: integer}, __proto: {type: string}}}
+    faker: {type: object, required: [ok], properties: {ok: {type: boolean}}}
+    dotted.name-Here: {type: string, enum: [x, 'y z', "it's"]}
+    Levels: {type: integer, enum: [1, 2, 3]}
+    Mixed: {enum: [1, a, true, null]}
+    Coordinates: {type: array, prefixItems: [{type: number, minimum: -90, maximum: 90}, {type: number}], items: {type: string}, minItems: 3}
+    Closed: {type: object, additionalProperties: false, required: [id], properties: {id: {type: string}, tag: {$ref: '#/components/schemas/Tag'}}}
+    Alias: {$ref: '#/components/schemas/Profile'}
+    AliasList: {type: array, items: {$ref: '#/components/schemas/Animal'}}
+    Anything: {}
+    Date: {type: string, format: date}

@@ -116,7 +116,7 @@ function PlaygroundPage() {
               </div>
               <CopyButton text={content} what="the generated file" />
             </div>
-            <ScrollArea label="Generated code" className="h-[480px] bg-syntax-surface lg:h-0 lg:flex-1">
+            <ScrollArea label="Generated code" className="h-[480px] bg-syntax-surface lg:h-auto lg:grow lg:basis-0">
               {result ? (
                 <HighlightedCode code={shown.trimEnd()} language="tsx" className="p-4 text-sm leading-relaxed" />
               ) : null}

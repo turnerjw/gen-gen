@@ -16,6 +16,7 @@ pub struct Emitter {
     /// a union, but an API schema can hold one that contains itself.
     priv unions: Vec<str>
     pub overrides: gengen.select.Overrides
+    priv deep_merge: bool
     priv has_strategy: bool
     priv omit_optional: bool
     priv warn_index_signatures: bool
@@ -37,6 +38,7 @@ pub fn functions(request: gengen.Request, targets: [gengen.Target]) -> Output ne
         arrays: [],
         unions: [],
         overrides: gengen.select.Overrides.new(request.overrides)?,
+        deep_merge: request.deep_merge,
         has_strategy: request.has_strategy,
         omit_optional: request.omit_optional,
         warn_index_signatures: request.warn_index_signatures,
@@ -72,7 +74,8 @@ priv fn Emitter.function(mut e: Emitter, target: gengen.Target) -> str needs { g
     let name = target.function_name
     let param = "${gengen.text.pascal_case(name)}CallbackParam"
     let body = e.object(target.ty, 1, text, [])?
-    "export type ${param} = (helpers: GenGenHelpers<${text}>) => Partial<${text}>;\n\nexport function ${name}(overrides?: Partial<${text}> | ${param}): ${text} {\n  const base: ${text} = ${indent(body)};\n  const generate = __genGenCreateHelper(base);\n  return generate(overrides);\n}"
+    let partial = "${if e.deep_merge { "GenGenDeepPartial" } else { "Partial" }}<${text}>"
+    "export type ${param} = (helpers: GenGenHelpers<${text}>) => ${partial};\n\nexport function ${name}(overrides?: ${partial} | ${param}): ${text} {\n  const base: ${text} = ${indent(body)};\n  const generate = __genGenCreateHelper(base);\n  return generate(overrides);\n}"
 }
 
 /// An object literal with a line per property.

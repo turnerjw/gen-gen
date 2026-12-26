@@ -1,7 +1,7 @@
 /// The TypeScript every generated file starts with: the types and functions behind overrides.
 namespace gengen.runtime;
 
-const BEFORE: [str; 100] = [
+const TYPES: [str; 35] = [
     "type __GenGenPlainObject<T> = T extends object\n",
     "  ? T extends readonly unknown[]\n",
     "    ? never\n",
@@ -37,8 +37,85 @@ const BEFORE: [str; 100] = [
     "    ) => __GenGenArrayItemPlainObject<NonNullable<T[K]>>[];\n",
     "};\n",
     "\n",
+]
+
+const SHALLOW_OVERRIDES: [str; 2] = [
     "type GenGenOverrides<T extends object> = Partial<T> | ((helpers: GenGenHelpers<T>) => Partial<T>);\n",
     "\n",
+]
+
+/// The types of the overrides that `__genGenMergeDeep` takes. A partial object is accepted only where
+/// merging always completes it:
+/// - `__GenGenMergeable` keeps plain objects. A partial instance makes no sense, so it leaves out
+///   types with one of JavaScript's own symbols or a method that marks an instance, `Error`, and,
+///   through `Readonly`, types with private members or call signatures. A class with only public
+///   members looks like any object.
+/// - `__GenGenNested` needs every member of a union to be a plain object. Where the value may be
+///   `null`, missing or a string, there may be nothing to merge into.
+/// - `__GenGenShared` covers unions, where any variant may have been generated. Only properties that
+///   all variants have can be set alone, to a value that suits each of them. It works one property at
+///   a time, because resolving whole variants fails for unions that contain themselves. `[never]`
+///   accepts nothing. A bare `never` would let TypeScript tell variants apart by more properties, and
+///   it would then reject whole values that it accepts without these types.
+/// - `__GenGenIndex` keeps the entries of index signatures whole, because none are generated.
+///
+/// Don't intersect with `{}` to add nothing: that turns off TypeScript's check that a value has a
+/// property in common with a type whose properties are all optional.
+const DEEP_OVERRIDES: [str; 51] = [
+    "type __GenGenInstanceKey =\n",
+    "  | (typeof Symbol)[\"hasInstance\" | \"iterator\" | \"match\" | \"toStringTag\"]\n",
+    "  | \"addEventListener\"\n",
+    "  | \"arrayBuffer\"\n",
+    "  | \"toJSON\";\n",
+    "\n",
+    "type __GenGenMergeable<T> = T extends __GenGenPlainObject<T>\n",
+    "  ? [keyof T] extends [never]\n",
+    "    ? never\n",
+    "    : [Extract<keyof T, __GenGenInstanceKey>] extends [never]\n",
+    "      ? Readonly<T> extends T\n",
+    "        ? Required<T> extends Required<Error>\n",
+    "          ? never\n",
+    "          : T\n",
+    "        : never\n",
+    "      : never\n",
+    "  : never;\n",
+    "\n",
+    "type __GenGenIndex<T> = { [K in keyof T as {} extends Record<K, 1> ? K : never]: T[K] };\n",
+    "\n",
+    "type __GenGenKeys<T> = T extends unknown ? keyof T : never;\n",
+    "\n",
+    "type __GenGenVariants<T, U = T> = T extends unknown ? ([U] extends [T] ? never : U) : never;\n",
+    "\n",
+    "type __GenGenEvery<T, K extends PropertyKey> = (\n",
+    "  T extends unknown ? (value: K extends keyof T ? T[K] : never) => void : never\n",
+    ") extends (value: infer V) => void\n",
+    "  ? V\n",
+    "  : never;\n",
+    "\n",
+    "type __GenGenNested<T> = [T] extends [__GenGenMergeable<T>] ? __GenGenMerge<T> : never;\n",
+    "\n",
+    "type __GenGenFields<T> = { [K in keyof T]?: T[K] | __GenGenNested<T[K]> };\n",
+    "\n",
+    "type __GenGenShared<T> = {\n",
+    "  [K in __GenGenKeys<T>]?: [never] | __GenGenEvery<T, K> | (K extends keyof T ? __GenGenNested<T[K]> : never);\n",
+    "};\n",
+    "\n",
+    "type __GenGenMerge<T> = [__GenGenVariants<T>] extends [never]\n",
+    "  ? [keyof __GenGenIndex<T>] extends [never]\n",
+    "    ? __GenGenFields<T>\n",
+    "    : __GenGenFields<T> & __GenGenIndex<T>\n",
+    "  : [__GenGenKeys<__GenGenIndex<T>>] extends [never]\n",
+    "    ? __GenGenShared<T>\n",
+    "    : never;\n",
+    "\n",
+    "/** What a deep merge can complete: objects may be partial at any depth, and any other value is whole. */\n",
+    "type GenGenDeepPartial<T extends object> = Partial<T> | __GenGenMerge<T>;\n",
+    "\n",
+    "type GenGenOverrides<T extends object> = GenGenDeepPartial<T> | ((helpers: GenGenHelpers<T>) => GenGenDeepPartial<T>);\n",
+    "\n",
+]
+
+const CODE: [str; 61] = [
     "function __genGenIsMergeable(value: unknown): value is Record<string, unknown> {\n",
     "  return !!value && typeof value === \"object\" && !Array.isArray(value) && !(value instanceof Date);\n",
     "}\n",
@@ -100,8 +177,6 @@ const BEFORE: [str; 100] = [
     "    const resolvedOverrides: Partial<T> | undefined =\n",
     "      typeof overrides === \"function\"\n",
     "        ? (overrides as (nestedHelpers: GenGenHelpers<T>) => Partial<T>)(helpers)\n",
-    "        : overrides;\n",
-    "\n",
 ]
 
 const AFTER: [str; 5] = [
@@ -114,9 +189,13 @@ const AFTER: [str; 5] = [
 
 pub fn helpers(deep_merge: bool) -> str {
     let out = ""
-    for line in BEFORE { out.push(line) }
-    out.push(if deep_merge { "    return __genGenMergeDeep(base, resolvedOverrides);\n" } else {
-        "    return { ...base, ...resolvedOverrides };\n"
+    for line in TYPES { out.push(line) }
+    if deep_merge { for line in DEEP_OVERRIDES { out.push(line) } } else {
+        for line in SHALLOW_OVERRIDES { out.push(line) }
+    }
+    for line in CODE { out.push(line) }
+    out.push(if deep_merge { "        : (overrides as Partial<T> | undefined);\n\n    return __genGenMergeDeep(base, resolvedOverrides);\n" } else {
+        "        : overrides;\n\n    return { ...base, ...resolvedOverrides };\n"
     })
     for line in AFTER { out.push(line) }
     out[0..out.len() - 1].clone()

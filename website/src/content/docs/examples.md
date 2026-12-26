@@ -29,7 +29,7 @@ expect(renderError(errorResponse)).toContain("Something went wrong");
 
 ## Nested objects with deep merge
 
-Override a deeply nested field without replacing sibling properties:
+Override a deeply nested field and keep its siblings:
 
 ```ts
 // types.ts
@@ -44,9 +44,11 @@ export type UserFixture = {
 };
 
 // test -- only override theme, locale stays random
-const user = generateUserFixture({
-  profile: { settings: { theme: "dark" } },
-});
+const user = generateUserFixture(({ generateProfile }) => ({
+  profile: generateProfile(({ generateSettings }) => ({
+    settings: generateSettings({ theme: "dark" }),
+  })),
+}));
 expect(user.profile.settings.theme).toBe("dark");
 expect(user.profile.name).toBeTruthy(); // still populated
 ```
@@ -72,6 +74,8 @@ const event = generateEvent({
 });
 ```
 
+If gen-gen picked the order variant, `event.payload` also keeps its `orderId` and `total`. Compare the fields you set, not the whole object.
+
 ## Callback helpers for nested objects
 
 Use the callback form to access typed helper functions:
@@ -89,11 +93,11 @@ export type CheckoutDraft = {
 };
 
 // test
-const draft = generateCheckoutDraft((helpers) => ({
-  shipping: {
-    address: helpers.generateAddress({ city: "Portland", countryCode: "US" }),
+const draft = generateCheckoutDraft(({ generateShipping }) => ({
+  shipping: generateShipping(({ generateAddress }) => ({
+    address: generateAddress({ city: "Portland", countryCode: "US" }),
     instructions: "Leave at door",
-  },
+  })),
 }));
 ```
 
@@ -103,6 +107,7 @@ Use `FakerOverrides` to produce semantically meaningful data:
 
 ```ts
 // data-gen.ts
+import { faker } from "@faker-js/faker";
 import type { User } from "./types";
 
 const FakerOverrides = {
@@ -124,7 +129,11 @@ When many types share the same conventions, use a `FakerStrategy` instead of rep
 
 ```ts
 // data-gen.ts
-const FakerStrategy = (ctx) => {
+type Strategy = (
+  ctx: import("@trnr/gen-gen").FakerStrategyContext,
+) => import("@trnr/gen-gen").FakerStrategyResult | undefined;
+
+const FakerStrategy: Strategy = (ctx) => {
   if (ctx.propertyName === "email") {
     return () => faker.internet.email();
   }
@@ -135,11 +144,11 @@ const FakerStrategy = (ctx) => {
 };
 ```
 
-This applies to every `email` and string `id` property across all generated types in that file.
+This applies to every `email` and string `id` property across all generated types in that file. Keep types out of the function itself, or gen-gen [skips it](/docs/configuration#faker-strategies).
 
 ## Enums
 
-TypeScript enums work automatically:
+Import the enum next to your types, without `type`, so that the generated code can use its name:
 
 ```ts
 // types.ts
@@ -154,6 +163,10 @@ export type Ticket = {
   title: string;
 };
 
+// data-gen.ts
+import { Status } from "./types";
+import type { Ticket } from "./types";
+
 // Generated: status: faker.helpers.arrayElement(["draft", "active", "closed"]) as Status
 
 // test -- pin to a specific value
@@ -162,7 +175,7 @@ const ticket = generateTicket({ status: Status.Active });
 
 ## Branded types
 
-Branded primitives are cast correctly:
+Branded primitives are cast to their type. Import those types too, without `type`:
 
 ```ts
 // types.ts
@@ -175,9 +188,15 @@ export type Invoice = {
   note?: string;
 };
 
+// data-gen.ts
+import { AmountCents, UserId } from "./types";
+import type { Invoice } from "./types";
+
 // Generated: id: faker.word.noun() as UserId
 // Generated: total: faker.number.int({ min: 1, max: 1000 }) as AmountCents
 ```
+
+If you leave the import out, the generated code [refers to the type by its file's path](/docs/troubleshooting#generated-code-contains-importtype).
 
 ## Skipping properties with @gen-gen-ignore
 
@@ -192,7 +211,7 @@ export type Account = {
   email: string;
 };
 
-// Generated: profile: {} as { locale: string; timezone: string }
+// Generated: profile: {} as { locale: string; timezone: string; }
 
 // test -- override when you need it
 const account = generateAccount({

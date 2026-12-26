@@ -6,7 +6,7 @@ keywords: [why, philosophy, maintenance, test data]
 
 ## The problem
 
-Every time you add a field to a type, you update every test fixture that uses it. If `User` gains a `preferences` object, you might touch 30 test files -- not because the tests care about preferences, but because TypeScript demands a complete object.
+Every time you add a field to a type, you update every test fixture that uses it. If `User` gains a `preferences` object, you might touch 30 test files. The tests don't care about preferences, but TypeScript demands a complete object.
 
 This leads to a few bad outcomes:
 
@@ -88,8 +88,8 @@ Each test now declares only the fields it cares about. The reader immediately se
 
 ## The philosophy
 
-gen-gen is a **code generator**, not a runtime library. It reads your TypeScript source at build time and writes plain functions into your codebase. There's no runtime dependency, no special test harness, no reflection. The generated code is regular TypeScript that you can read, debug, and version control.
+gen-gen is a **code generator**, not a runtime library. It reads your TypeScript source at build time and writes plain functions into your codebase. The generated code needs only Faker at runtime: no gen-gen, no special test harness, no reflection. The generated code is regular TypeScript that you can read, debug, and version control.
 
-The generated functions use `@faker-js/faker` so every call produces different data. This helps catch bugs that only appear with certain value combinations -- something hardcoded fixtures can never do.
+The generated functions use `@faker-js/faker` so every call produces different data. This helps catch bugs that only appear with certain combinations of values, which hardcoded fixtures never do.
 
 Overrides are type-safe. If you rename `role` to `userRole`, TypeScript catches every test that passes `{ role: "admin" }` as an override. You don't get silent breakage from string-keyed factory definitions.

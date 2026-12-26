@@ -4,7 +4,7 @@ summary: How to call generated functions, pass overrides, use nested helpers, an
 keywords: [overrides, helpers, callbacks, unions]
 ---
 
-Every type-only import in your `data-gen.ts` file produces a `generateX` function. This page covers how to call those functions and customize their output.
+Every object type that your `data-gen.ts` file imports with `import type` gets a `generateX` function. This page covers how to call those functions and customize their output.
 
 ## Basic usage
 
@@ -14,10 +14,10 @@ Call the generator with no arguments for a fully random object:
 import { generateUser } from "./data-gen";
 
 const user = generateUser();
-// { id: "xk7q2", name: "dolor", email: "amet", role: "admin" }
+// { id: "statue", name: "tennis", email: "fedora", role: "admin" }
 ```
 
-Every call returns fresh random data.
+Every call returns fresh random data. Strings are random nouns until you say otherwise with [Faker overrides](/docs/configuration#faker-overrides).
 
 ## Partial overrides
 
@@ -28,7 +28,7 @@ const admin = generateUser({ role: "admin" });
 // role is always "admin", everything else is random
 ```
 
-Overrides are type-safe -- TypeScript will error if you pass a field that doesn't exist on the type.
+Overrides are type-safe: TypeScript reports a field that doesn't exist on the type.
 
 ## Deep merge (default)
 
@@ -44,31 +44,29 @@ const user = generateUserProfile({
 // profile.name is still random
 ```
 
+TypeScript only knows part of this. Overrides are typed as `Partial<UserProfile>`, which makes the top level optional and nothing below it, so it reports that `name` and `locale` are missing. If your tests are type-checked, use the nested helpers below.
+
 Without deep merge, passing `{ profile: { settings: { theme: "dark" } } }` would wipe out `locale` and `name`. Deep merge is enabled by default and can be disabled with `GenGenConfig` (see [Configuration](/docs/configuration)).
 
 ## Callback overrides with nested helpers
 
-For more control over nested objects, pass a callback instead of a plain object. The callback receives typed helper functions for each nested object property.
+For more control over nested objects, pass a callback instead of a plain object. The callback receives a typed helper for each property that holds an object. Each helper takes overrides or a callback of its own, so you can go as deep as the type does.
 
 ```ts
-const user = generateCheckoutDraft((helpers) => ({
-  shipping: {
-    address: helpers.generateAddress({ city: "Portland" }),
+const draft = generateCheckoutDraft(({ generateShipping }) => ({
+  shipping: generateShipping(({ generateAddress }) => ({
+    address: generateAddress({ city: "Portland" }),
     instructions: "Leave at door",
-  },
+  })),
 }));
 // shipping.address.city is "Portland"
 // shipping.address.line1, countryCode, postalCode are random
 ```
 
-Helpers follow the naming convention `generate{PropertyName}` for nested object properties. For array items with object elements, you also get `generate{PropertyName}Item` and `generate{PropertyName}Items`:
+Helpers are named after the property: `generate{PropertyName}`. For array items with object elements, you also get `generate{PropertyName}Item` and `generate{PropertyName}Items`:
 
 ```ts
 const draft = generateCheckoutDraft((helpers) => ({
-  shipping: {
-    address: helpers.generateAddress({ city: "Portland" }),
-    instructions: "Leave at door",
-  },
   items: [
     helpers.generateItemsItem({ quantity: 3 }),
     helpers.generateItemsItem({ quantity: 1 }),
@@ -76,14 +74,16 @@ const draft = generateCheckoutDraft((helpers) => ({
 }));
 ```
 
-The `generate{PropertyName}Items` helper generates multiple items at once:
+The `generate{PropertyName}Items` helper makes several items at once:
 
 ```ts
 const draft = generateCheckoutDraft((helpers) => ({
   items: helpers.generateItemsItems(5),
 }));
-// items has exactly 5 items with random data
+// items has exactly 5 items
 ```
+
+Within one call, these helpers start from the same random item, so items differ only where you override them.
 
 ## Union types
 
@@ -92,13 +92,13 @@ gen-gen handles union types automatically:
 - **String literal unions** (`"idle" | "loading" | "error"`) use `faker.helpers.arrayElement(...)` to pick a random member.
 - **Numeric literal unions** (`1 | 2 | 3`) work the same way.
 - **Discriminated unions** (`{ kind: "user"; ... } | { kind: "order"; ... }`) pick a random variant.
-- **Nullable types** (`string | null`) randomly choose between the value and `null`.
+- **Nullable types** (`string | null`) randomly choose between the value and `null`. A union with more members, such as `"a" | "b" | null`, is never `null`.
 - **Optional types** (`string | undefined`) randomly choose between the value and `undefined`.
 
-To pin a specific union variant in a test, just override the relevant field:
+To pin a value in a test, override the field:
 
 ```ts
 const example = generateUnionExample({ status: "error" });
 ```
 
-
+When the field is an object union, deep merge adds your override to whichever variant was picked, and that variant's own fields stay. If a test compares the whole object, build that field by hand and add it to the result: `{ ...generateEvent(), payload }`.

@@ -1,5 +1,3 @@
-import fs from "node:fs";
-
 /**
  * The host side of `blood/wasm/wasm.blood`. These types mirror `blood/core/types.blood`, which
  * documents them.
@@ -84,15 +82,8 @@ interface CoreExports {
   gen_gen_generate(pointer: number, length: number): number;
 }
 
-let compiled: WebAssembly.Module | undefined;
-
-function loadModule(): WebAssembly.Module {
-  compiled ??= new WebAssembly.Module(fs.readFileSync(new URL("./core.wasm", import.meta.url)));
-  return compiled;
-}
-
 /** Each call gets its own instance, so an error thrown by a user's strategy can't corrupt the next. */
-export function runCore(request: CoreRequest, host: CoreHost, module = loadModule()): CoreResponse {
+export function runCore(request: CoreRequest, host: CoreHost, module: WebAssembly.Module): CoreResponse {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
   let answer: Uint8Array = new Uint8Array();

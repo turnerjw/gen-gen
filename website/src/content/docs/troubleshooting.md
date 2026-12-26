@@ -14,7 +14,7 @@ You passed a flag that doesn't exist. gen-gen only accepts 7 flags: `--input`, `
 
 Watch mode continuously writes changes. It can't also check without writing or print to stdout. Run these modes separately.
 
-### `Unable to load source file: <path>`
+### `ENOENT: no such file or directory, open '<path>'`
 
 The input file doesn't exist at the resolved path. Check your `--input` and `--cwd` flags.
 
@@ -28,9 +28,11 @@ You imported a generic type like `ApiEnvelope<T>` as a type-only import. gen-gen
 type ConcreteGenerics = [ApiEnvelope<User>];
 ```
 
+The warning stays while the generic type itself is in an `import type`. Import it without `type`: `import { ApiEnvelope } from "./types"`.
+
 ### `Skipped imported type "X": only object types are supported for generators`
 
-gen-gen can only generate functions for object-like types. Arrays, primitives, and function types aren't supported as root generation targets. If you need to generate an array, wrap it in an object type.
+gen-gen can only generate functions for object-like types. Arrays, primitives, enums, and unions of those can't have a generator of their own. To generate an array, wrap it in an object type. If the type is only there so that generated code can name it, such as an enum, import it without `type`.
 
 ### `Skipped imported type "X": marked with @gen-gen-ignore`
 
@@ -38,7 +40,7 @@ The type has a `/** @gen-gen-ignore */` JSDoc tag. Remove the tag if you want a 
 
 ### `Skipped ConcreteGenerics entry "X": ...`
 
-A type in your `ConcreteGenerics` tuple was skipped. The message suffix tells you why -- either it's marked with `@gen-gen-ignore` or it's not an object type.
+A type in your `ConcreteGenerics` tuple was skipped. The end of the message says why: it's marked with `@gen-gen-ignore`, or it isn't an object type.
 
 ### `Unmatched include filters: X, Y` / `Unmatched exclude filters: X, Y`
 
@@ -54,7 +56,7 @@ A key in your `FakerOverrides` object didn't match any property during generatio
 
 ### `Ignored FakerOverrides: expected an object literal`
 
-The `FakerOverrides` variable must be assigned an inline object literal (optionally with `as const`). It can't be a reference to another variable or function call.
+The `FakerOverrides` variable must be assigned an inline object literal, optionally with `as const`. It can't be a reference to another variable, a function call, or an object with `satisfies`.
 
 ```ts
 // This works
@@ -73,10 +75,27 @@ Override keys must be identifiers (`email`) or string literals (`"User.email"`).
 
 Index signatures (`[key: string]: T`) can't be generated because gen-gen doesn't know what keys to create. The property is emitted as `{} as T`. Set `indexSignatures: "ignore"` in your `GenGenConfig` to suppress this warning, or keep `"warn"` to track them.
 
+## Unexpected output
+
+### Generated code contains `import("...").Type`
+
+A property has a type that `data-gen.ts` doesn't import, such as an enum or a branded string, so gen-gen refers to it by its file's full path. That path only exists on your machine, so `--check` fails everywhere else. Import the type without `type` and run gen-gen again:
+
+```ts
+import { Status } from "./types";
+import type { Ticket } from "./types";
+```
+
+If your `tsconfig.json` sets `verbatimModuleSyntax`, TypeScript wants `import type` for branded types. That works too, but gen-gen warns that it skipped them.
+
+### `FakerStrategy` has no effect
+
+gen-gen skips a strategy that it can't run, without a warning. Usually there's a type inside the function. See [Faker strategies](/docs/configuration#faker-strategies).
+
 ## Debug workflow
 
-1. **Preview output** -- run with `--dry-run` to inspect what gen-gen would write without changing files.
+1. **Preview output**: run with `--dry-run` to inspect what gen-gen would write without changing files.
 
-2. **Catch regressions in CI** -- add `--check --fail-on-warn` to your CI pipeline to fail on stale generators or warning regressions.
+2. **Catch regressions in CI**: add `--check --fail-on-warn` to your CI pipeline to fail on stale generators or warning regressions.
 
-3. **Watch diagnostics** -- set `GEN_GEN_WATCH_DIAGNOSTICS=1` to see which file triggered regeneration and how long it took.
+3. **Watch diagnostics**: set `GEN_GEN_WATCH_DIAGNOSTICS=1` to see which file triggered regeneration and how long it took.

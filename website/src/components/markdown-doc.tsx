@@ -5,6 +5,8 @@ import {Link} from "@tanstack/react-router";
 
 import {DocsArticle} from "@/components/docs-article";
 import {CodeBlock} from "@/components/code-block";
+import {ExternalLink} from "@/components/external-link";
+import {ScrollArea} from "@/components/scroll-area";
 import {slugify} from "@/lib/docs-content";
 
 interface Frontmatter {
@@ -55,63 +57,29 @@ export function MarkdownDoc({raw}: MarkdownDocProps) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          code({className, children, ...props}) {
-            const match = /language-(\w+)/.exec(className || "");
-            if (match) {
-              return (
-                <CodeBlock
-                  language={match[1] as Language}
-                  code={String(children).replace(/\n$/, "")}
-                />
-              );
-            }
-            return (
-              <code
-                className="rounded bg-muted px-1 py-0.5 text-[0.875em] font-mono text-foreground"
-                {...props}
-              >
-                {children}
-              </code>
-            );
+          pre({children}) {
+            const {className, children: code} = (children as React.ReactElement<{className?: string; children?: React.ReactNode}>).props;
+            const language = /language-(\w+)/.exec(className ?? "")?.[1] ?? "text";
+            return <CodeBlock language={language as Language} code={extractText(code)} />;
           },
           a({href, children}) {
             if (href?.startsWith("/")) {
-              return (
-                <Link to={href} className="underline hover:text-primary">
-                  {children}
-                </Link>
-              );
+              const [to, hash] = href.split("#");
+              return <Link to={to} hash={hash}>{children}</Link>;
             }
-            return (
-              <a href={href} target="_blank" rel="noreferrer" className="underline hover:text-primary">
-                {children}
-              </a>
-            );
+            return <ExternalLink href={href}>{children}</ExternalLink>;
           },
           h2({children}) {
-            const text = typeof children === "string" ? children : extractText(children);
-            const id = slugify(text);
-            return <h2 id={id} className="text-xl font-semibold scroll-mt-[calc(var(--header-height)+2rem)]">{children}</h2>;
+            return <h2 id={slugify(extractText(children))}>{children}</h2>;
           },
           h3({children}) {
-            const text = typeof children === "string" ? children : extractText(children);
-            const id = slugify(text);
-            return <h3 id={id} className="text-base font-semibold scroll-mt-[calc(var(--header-height)+2rem)]">{children}</h3>;
-          },
-          ul({children}) {
-            return <ul className="list-disc space-y-1 pl-5">{children}</ul>;
-          },
-          ol({children}) {
-            return <ol className="list-decimal space-y-1 pl-5">{children}</ol>;
-          },
-          p({children}) {
-            return <p>{children}</p>;
+            return <h3 id={slugify(extractText(children))}>{children}</h3>;
           },
           table({children}) {
             return (
-              <div className="overflow-x-auto">
+              <ScrollArea label="Table">
                 <table className="w-full border-collapse text-sm">{children}</table>
-              </div>
+              </ScrollArea>
             );
           },
           thead({children}) {
@@ -122,11 +90,11 @@ export function MarkdownDoc({raw}: MarkdownDocProps) {
           },
           th({children}) {
             return (
-              <th className="px-3 py-2 text-left font-semibold text-docs-heading">{children}</th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold text-docs-heading">{children}</th>
             );
           },
           td({children}) {
-            return <td className="px-3 py-2">{children}</td>;
+            return <td className="min-w-[8rem] px-3 py-2 align-top">{children}</td>;
           },
         }}
       >

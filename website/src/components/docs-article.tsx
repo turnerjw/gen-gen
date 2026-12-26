@@ -1,7 +1,9 @@
 import type {PropsWithChildren} from "react";
 import {Link, useLocation} from "@tanstack/react-router";
 
-import {getAdjacentDocs, getCurrentDoc, getEditUrl} from "@/lib/docs";
+import {ExternalLink} from "@/components/external-link";
+import {type DocsNavItem, getAdjacentDocs, getCurrentDoc, getEditUrl} from "@/lib/docs";
+import {cn} from "@/lib/utils";
 
 interface DocsArticleProps extends PropsWithChildren {
   title: string;
@@ -9,57 +11,42 @@ interface DocsArticleProps extends PropsWithChildren {
 }
 
 export function DocsArticle({title, summary, children}: DocsArticleProps) {
-  const location = useLocation();
-  const current = getCurrentDoc(location.pathname);
-  const {previous, next} = getAdjacentDocs(location.pathname);
+  const {pathname} = useLocation();
+  const current = getCurrentDoc(pathname);
+  const {previous, next} = getAdjacentDocs(pathname);
 
   return (
-    <article className="space-y-8">
-      <header className="space-y-3 border-b-brand border-docs-divider pb-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="font-display text-3xl uppercase text-docs-heading md:text-4xl">{title}</h1>
-          {current ? (
-            <a
-              href={getEditUrl(current.sourcePath)}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs uppercase tracking-nav text-docs-muted transition-colors hover:text-docs-link"
-            >
-              Edit on GitHub
-            </a>
-          ) : null}
-        </div>
-        <p className="text-sm text-docs-muted">{summary}</p>
+    <article>
+      <header className="mb-10 space-y-3 border-b-brand border-docs-divider pb-6">
+        <h1 className="font-display text-4xl uppercase leading-none text-docs-heading md:text-5xl">{title}</h1>
+        <p className="text-base text-docs-muted">{summary}</p>
+        {current ? (
+          <ExternalLink
+            href={getEditUrl(current.sourcePath)}
+            className="inline-block text-xs uppercase tracking-nav text-docs-muted underline underline-offset-4 transition-colors hover:text-docs-heading"
+          >
+            Edit on GitHub
+          </ExternalLink>
+        ) : null}
       </header>
 
-      <div className="docs-prose min-w-0 space-y-8 text-base leading-[1.8] text-docs-text [&_pre]:w-full [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:overflow-y-hidden">
-        {children}
-      </div>
+      <div className="docs-prose min-w-0">{children}</div>
 
-      {(previous || next) && (
-        <footer className="pt-6">
-          <div className="grid gap-[3px] rounded-lg sm:grid-cols-2">
-            {previous ? (
-              <Link
-                to={previous.to}
-                className="docs-nav-card rounded-tl-lg p-5 transition-all max-sm:rounded-tr-lg sm:rounded-bl-lg"
-              >
-                <p className="text-xs uppercase tracking-nav text-docs-muted">Previous</p>
-                <p className="font-bold text-docs-heading">{previous.title}</p>
-              </Link>
-            ) : <div className="rounded-tl-lg bg-docs-surface max-sm:rounded-tr-lg sm:rounded-bl-lg" />}
-            {next ? (
-              <Link
-                to={next.to}
-                className="docs-nav-card rounded-tr-lg p-5 text-right transition-all max-sm:rounded-bl-lg max-sm:rounded-tr-none sm:rounded-br-lg"
-              >
-                <p className="text-xs uppercase tracking-nav text-docs-muted">Next</p>
-                <p className="font-bold text-docs-heading">{next.title}</p>
-              </Link>
-            ) : <div className="rounded-tr-lg bg-docs-surface max-sm:rounded-bl-lg max-sm:rounded-tr-none sm:rounded-br-lg" />}
-          </div>
-        </footer>
-      )}
+      {previous || next ? (
+        <nav aria-label="Pagination" className="mt-16 grid gap-[3px] sm:grid-cols-2">
+          {previous ? <PageCard label="Previous" item={previous} className="sm:rounded-l-lg" /> : null}
+          {next ? <PageCard label="Next" item={next} className="text-right sm:col-start-2 sm:rounded-r-lg" /> : null}
+        </nav>
+      ) : null}
     </article>
+  );
+}
+
+function PageCard({label, item, className}: {label: string; item: DocsNavItem; className: string}) {
+  return (
+    <Link to={item.to} className={cn("docs-nav-card block p-5", className)}>
+      <span className="block text-xs uppercase tracking-nav text-docs-muted">{label}</span>
+      <span className="block font-bold text-docs-heading">{item.title}</span>
+    </Link>
   );
 }

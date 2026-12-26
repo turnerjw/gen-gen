@@ -18,6 +18,7 @@ import { Route as DocsWhyGenGenRouteImport } from './routes/docs.why-gen-gen'
 import { Route as DocsVitePluginRouteImport } from './routes/docs.vite-plugin'
 import { Route as DocsUsingGeneratorsRouteImport } from './routes/docs.using-generators'
 import { Route as DocsTroubleshootingRouteImport } from './routes/docs.troubleshooting'
+import { Route as DocsKubbPluginRouteImport } from './routes/docs.kubb-plugin'
 import { Route as DocsGettingStartedRouteImport } from './routes/docs.getting-started'
 import { Route as DocsExamplesRouteImport } from './routes/docs.examples'
 import { Route as DocsConfigurationRouteImport } from './routes/docs.configuration'
@@ -69,6 +70,11 @@ const DocsTroubleshootingRoute = DocsTroubleshootingRouteImport.update({
   path: '/troubleshooting',
   getParentRoute: () => DocsRoute,
 } as any)
+const DocsKubbPluginRoute = DocsKubbPluginRouteImport.update({
+  id: '/kubb-plugin',
+  path: '/kubb-plugin',
+  getParentRoute: () => DocsRoute,
+} as any)
 const DocsGettingStartedRoute = DocsGettingStartedRouteImport.update({
   id: '/getting-started',
   path: '/getting-started',
@@ -104,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/docs/configuration': typeof DocsConfigurationRoute
   '/docs/examples': typeof DocsExamplesRoute
   '/docs/getting-started': typeof DocsGettingStartedRoute
+  '/docs/kubb-plugin': typeof DocsKubbPluginRoute
   '/docs/troubleshooting': typeof DocsTroubleshootingRoute
   '/docs/using-generators': typeof DocsUsingGeneratorsRoute
   '/docs/vite-plugin': typeof DocsVitePluginRoute
@@ -119,6 +126,7 @@ export interface FileRoutesByTo {
   '/docs/configuration': typeof DocsConfigurationRoute
   '/docs/examples': typeof DocsExamplesRoute
   '/docs/getting-started': typeof DocsGettingStartedRoute
+  '/docs/kubb-plugin': typeof DocsKubbPluginRoute
   '/docs/troubleshooting': typeof DocsTroubleshootingRoute
   '/docs/using-generators': typeof DocsUsingGeneratorsRoute
   '/docs/vite-plugin': typeof DocsVitePluginRoute
@@ -136,6 +144,7 @@ export interface FileRoutesById {
   '/docs/configuration': typeof DocsConfigurationRoute
   '/docs/examples': typeof DocsExamplesRoute
   '/docs/getting-started': typeof DocsGettingStartedRoute
+  '/docs/kubb-plugin': typeof DocsKubbPluginRoute
   '/docs/troubleshooting': typeof DocsTroubleshootingRoute
   '/docs/using-generators': typeof DocsUsingGeneratorsRoute
   '/docs/vite-plugin': typeof DocsVitePluginRoute
@@ -154,6 +163,7 @@ export interface FileRouteTypes {
     | '/docs/configuration'
     | '/docs/examples'
     | '/docs/getting-started'
+    | '/docs/kubb-plugin'
     | '/docs/troubleshooting'
     | '/docs/using-generators'
     | '/docs/vite-plugin'
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
     | '/docs/configuration'
     | '/docs/examples'
     | '/docs/getting-started'
+    | '/docs/kubb-plugin'
     | '/docs/troubleshooting'
     | '/docs/using-generators'
     | '/docs/vite-plugin'
@@ -185,6 +196,7 @@ export interface FileRouteTypes {
     | '/docs/configuration'
     | '/docs/examples'
     | '/docs/getting-started'
+    | '/docs/kubb-plugin'
     | '/docs/troubleshooting'
     | '/docs/using-generators'
     | '/docs/vite-plugin'
@@ -264,6 +276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsTroubleshootingRouteImport
       parentRoute: typeof DocsRoute
     }
+    '/docs/kubb-plugin': {
+      id: '/docs/kubb-plugin'
+      path: '/kubb-plugin'
+      fullPath: '/docs/kubb-plugin'
+      preLoaderRoute: typeof DocsKubbPluginRouteImport
+      parentRoute: typeof DocsRoute
+    }
     '/docs/getting-started': {
       id: '/docs/getting-started'
       path: '/getting-started'
@@ -308,6 +327,7 @@ interface DocsRouteChildren {
   DocsConfigurationRoute: typeof DocsConfigurationRoute
   DocsExamplesRoute: typeof DocsExamplesRoute
   DocsGettingStartedRoute: typeof DocsGettingStartedRoute
+  DocsKubbPluginRoute: typeof DocsKubbPluginRoute
   DocsTroubleshootingRoute: typeof DocsTroubleshootingRoute
   DocsUsingGeneratorsRoute: typeof DocsUsingGeneratorsRoute
   DocsVitePluginRoute: typeof DocsVitePluginRoute
@@ -322,6 +342,7 @@ const DocsRouteChildren: DocsRouteChildren = {
   DocsConfigurationRoute: DocsConfigurationRoute,
   DocsExamplesRoute: DocsExamplesRoute,
   DocsGettingStartedRoute: DocsGettingStartedRoute,
+  DocsKubbPluginRoute: DocsKubbPluginRoute,
   DocsTroubleshootingRoute: DocsTroubleshootingRoute,
   DocsUsingGeneratorsRoute: DocsUsingGeneratorsRoute,
   DocsVitePluginRoute: DocsVitePluginRoute,

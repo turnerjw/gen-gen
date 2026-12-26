@@ -4,6 +4,8 @@
 
 ```ts
 import type { User, Order } from "./types";
+// Generics, enums and branded types: import without `type`, so gen-gen can name them
+import { APIResponse, Status } from "./types";
 import { faker } from "@faker-js/faker";
 
 // Optional: concrete instantiations of generic types
@@ -19,8 +21,13 @@ const FakerOverrides: TypedFakerOverrides = {
   email: () => faker.internet.email(),
 };
 
-// Optional: global fallback for property patterns
-const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | undefined => {
+// Optional: global fallback for property patterns. Plain JavaScript that uses nothing outside
+// itself: with a type inside the function, gen-gen silently skips it
+type Strategy = (
+  context: import("@trnr/gen-gen").FakerStrategyContext,
+) => import("@trnr/gen-gen").FakerStrategyResult | undefined;
+
+const FakerStrategy: Strategy = (context) => {
   if (context.propertyName === "id" && context.typeText === "string") {
     return () => faker.string.uuid();
   }
@@ -28,11 +35,11 @@ const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | und
 };
 
 // Optional: control generation behavior
-const GenGenConfig: GenGenConfigOptions = {
+const GenGenConfig = {
   deepMerge: true,
   optionalProperties: "include",
   indexSignatures: "ignore",
-};
+} as const;
 
 /**
  * Generated below - DO NOT EDIT
@@ -49,12 +56,13 @@ Customize the faker expression for specific properties. Matching priority (first
 3. `propertyName` (e.g., `theme`)
 4. Declared type text (e.g., `"string"`)
 5. Type alias name (e.g., `UserId`)
+6. Resolved type text
 
 Value formats:
 - `() => faker.string.uuid()` — arrow function, inlined
 - `(faker) => faker.string.uuid()` — called with faker instance
 - `faker.string.uuid` — property access, auto-invoked
-- `"42"` — string, inserted as raw code
+- Anything else is inserted as written, quotes included: `"User.role": "admin"`
 
 ## FakerStrategy
 

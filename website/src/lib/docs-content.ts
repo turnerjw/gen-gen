@@ -1,28 +1,10 @@
 import {type DocsNavItem, docsNav, getCurrentDoc} from "@/lib/docs";
 
-import apiMd from "@/content/docs/api.md?raw";
-import cliMd from "@/content/docs/cli.md?raw";
-import configurationMd from "@/content/docs/configuration.md?raw";
-import examplesMd from "@/content/docs/examples.md?raw";
-import gettingStartedMd from "@/content/docs/getting-started.md?raw";
-import troubleshootingMd from "@/content/docs/troubleshooting.md?raw";
-import usingGeneratorsMd from "@/content/docs/using-generators.md?raw";
-import vitePluginMd from "@/content/docs/vite-plugin.md?raw";
-import whyGenGenMd from "@/content/docs/why-gen-gen.md?raw";
-import workingWithLlmsMd from "@/content/docs/working-with-llms.md?raw";
+const modules = import.meta.glob<string>("../content/docs/*.md", {query: "?raw", import: "default", eager: true});
 
-const rawByPath: Record<string, string> = {
-  "website/src/content/docs/api.md": apiMd,
-  "website/src/content/docs/cli.md": cliMd,
-  "website/src/content/docs/configuration.md": configurationMd,
-  "website/src/content/docs/examples.md": examplesMd,
-  "website/src/content/docs/getting-started.md": gettingStartedMd,
-  "website/src/content/docs/troubleshooting.md": troubleshootingMd,
-  "website/src/content/docs/using-generators.md": usingGeneratorsMd,
-  "website/src/content/docs/vite-plugin.md": vitePluginMd,
-  "website/src/content/docs/why-gen-gen.md": whyGenGenMd,
-  "website/src/content/docs/working-with-llms.md": workingWithLlmsMd,
-};
+const rawByPath: Record<string, string> = Object.fromEntries(
+  Object.entries(modules).map(([path, raw]) => [path.replace("../", "website/src/"), raw]),
+);
 
 /**
  * Strip markdown syntax to produce plain text for searching.
@@ -34,18 +16,19 @@ function stripMarkdown(md: string): string {
       .replace(/^---[\s\S]*?---\n?/, "")
       // Remove code blocks
       .replace(/```[\s\S]*?```/g, " ")
-      // Remove inline code
-      .replace(/`[^`]*`/g, " ")
+      // Keep the text of inline code: flags and option names are what people search for
+      .replace(/`([^`]*)`/g, "$1")
       // Remove headings markers
       .replace(/^#{1,6}\s+/gm, "")
       // Remove images
       .replace(/!\[.*?\]\(.*?\)/g, " ")
       // Remove links but keep text
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      // Remove bold/italic markers
-      .replace(/[*_]{1,3}/g, "")
-      // Remove HTML tags
-      .replace(/<[^>]+>/g, " ")
+      // Remove bold markers
+      .replace(/\*\*/g, "")
+      // Remove table borders
+      .replace(/^\|[-|]+\|$/gm, " ")
+      .replace(/\\?\|/g, " ")
       // Collapse whitespace
       .replace(/\s+/g, " ")
       .trim()

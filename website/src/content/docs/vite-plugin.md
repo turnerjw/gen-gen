@@ -12,6 +12,8 @@ The Vite plugin runs gen-gen during `vite dev` and `vite build`, and watches for
 import { genGenPlugin } from "@trnr/gen-gen/vite";
 ```
 
+`@trnr/gen-gen` exports it too.
+
 ## Setup
 
 ```ts
@@ -33,7 +35,7 @@ interface GenGenPluginOptions {
   /** Path to the generator source file. Default: "data-gen.ts" */
   input?: string;
 
-  /** Exit with error if generation emits warnings. Default: false */
+  /** Fail if generation emits warnings. Default: false */
   failOnWarn?: boolean;
 }
 ```
@@ -42,9 +44,9 @@ All other configuration (faker overrides, strategies, deep merge, filters) lives
 
 ## How it works
 
-1. **Build start** -- the plugin runs generation and writes the output. It registers all discovered source files as watch dependencies via Vite's `addWatchFile` API.
+1. **Build start**: the plugin runs generation and writes the output. It registers all discovered source files as watch dependencies via Vite's `addWatchFile` API.
 
-2. **Dev server** -- the plugin listens for file changes through Vite's watcher. When a watched file changes, generation re-runs. If the output changed, the plugin triggers a full page reload so your tests or app pick up the new generators.
+2. **Dev server**: the plugin listens for file changes through Vite's watcher. When a watched file changes, generation re-runs. If the output changed, the plugin triggers a full page reload so your tests or app pick up the new generators. If generation fails, the dev server logs the error and waits for a fix. `vite build` fails.
 
 ## Example with options
 

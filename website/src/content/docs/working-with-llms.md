@@ -4,7 +4,7 @@ summary: Use AI coding agents to write tests with gen-gen generators instead of 
 keywords: [llm, ai, claude, copilot, agent, skill]
 ---
 
-gen-gen ships an agent skill that teaches AI coding assistants how to use your generators. Instead of hand-writing object literals, the AI will use `generateX()` functions with targeted overrides.
+The gen-gen repository has an agent skill that teaches AI coding assistants how to use your generators. Instead of hand-writing object literals, the AI will use `generateX()` functions with targeted overrides.
 
 ## What the skill does
 
@@ -36,25 +36,23 @@ expect(canDeletePosts(admin)).toBe(true);
 
 ## Install the skill
 
-The skill files live in the gen-gen repo under `skills/test-with-gen-gen/`.
+The skill's files are in the gen-gen repository, under [`skills/test-with-gen-gen/`](https://github.com/turnerjw/gen-gen/tree/main/skills/test-with-gen-gen).
 
 ### Claude Code
 
-Copy the skill directory into your project:
+Copy the skill from GitHub into your project. The npm package doesn't include it.
 
 ```bash
-cp -r node_modules/@trnr/gen-gen/skills/test-with-gen-gen .claude/skills/test-with-gen-gen
+git clone --depth 1 https://github.com/turnerjw/gen-gen.git /tmp/gen-gen
+mkdir -p .claude/skills
+cp -r /tmp/gen-gen/skills/test-with-gen-gen .claude/skills/
 ```
 
-Or reference it directly in your `CLAUDE.md`:
-
-```md
-When writing tests, follow the patterns in skills/test-with-gen-gen/SKILL.md
-```
+Claude Code finds it there by itself.
 
 ### Other agents
 
-The skill files are standard markdown. Point any AI agent at `SKILL.md` for the workflow overview and `REFERENCE.md` for the full API surface (FakerOverrides, FakerStrategy, GenGenConfig, CLI flags, Vite plugin).
+The skill files are standard markdown. Point any AI agent at `SKILL.md` for the workflow overview and `REFERENCE.md` for the full API surface (`FakerOverrides`, `FakerStrategy`, `GenGenConfig`, CLI flags, Vite plugin).
 
 ## Skill contents
 

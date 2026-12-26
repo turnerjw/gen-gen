@@ -15,7 +15,7 @@
   --secondary: 0 0% 96%;
   --secondary-foreground: 0 0% 4%;
   --muted: 0 0% 96%;
-  --muted-foreground: 0 0% 40%;
+  --muted-foreground: 0 0% 55%;
   --border: 0 0% 4%;
   --border-light: 0 0% 86%;
   --input: 0 0% 86%;
@@ -25,9 +25,11 @@
   --docs-surface: 0 0% 10%;
   --docs-text: 0 0% 82%;
   --docs-heading: 0 0% 95%;
-  --docs-muted: 0 0% 55%;
+  --docs-muted: 0 0% 62%;
   --docs-link: 345 100% 65%;
   --docs-divider: 0 0% 18%;
+  /* Borders of controls, at least 3:1 on every dark surface. */
+  --control: 0 0% 45%;
   --syntax-surface: 0 0% 7%;
   --syntax-border: 0 0% 13%;
   --syntax-muted: 0 0% 53%;
@@ -41,6 +43,20 @@
 
 * {
   @apply border-border;
+}
+
+html {
+  scroll-padding-top: calc(var(--header-height) + 1.5rem);
+}
+
+:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* Red on red doesn't show. */
+.on-primary :focus-visible {
+  outline-color: hsl(var(--foreground));
 }
 
 body {
@@ -58,36 +74,74 @@ textarea {
 
 /* ── Docs prose styles ── */
 
+.docs-prose {
+  color: hsl(var(--docs-text));
+  line-height: 1.75;
+}
+
+/* Space belongs above things: a heading sits closer to what it introduces than to what it follows. */
+.docs-prose > * + * {
+  margin-top: 1.25rem;
+}
+
+.docs-prose > h2 {
+  margin-top: 3.5rem;
+}
+
+.docs-prose > h3 {
+  margin-top: 2.25rem;
+}
+
+.docs-prose > h2:first-child {
+  margin-top: 0;
+}
+
+.docs-prose > h2 + *,
+.docs-prose > h3 + * {
+  margin-top: 0.75rem;
+}
+
 .docs-prose h2 {
   color: hsl(var(--docs-heading));
   font-weight: 600;
-  font-size: 1.375rem;
+  font-size: 1.5rem;
+  line-height: 1.3;
 }
 
 .docs-prose h3 {
   color: hsl(var(--docs-heading));
   font-weight: 600;
   font-size: 1.125rem;
-}
-
-.docs-prose p {
-  color: hsl(var(--docs-text));
+  line-height: 1.4;
 }
 
 .docs-prose a {
   color: hsl(var(--docs-link));
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
   transition: color 150ms;
 }
 
 .docs-prose a:hover {
-  color: hsl(var(--primary));
+  color: hsl(var(--docs-heading));
 }
 
 .docs-prose ul,
 .docs-prose ol {
-  color: hsl(var(--docs-text));
+  padding-left: 1.25rem;
+}
+
+.docs-prose ul {
+  list-style: disc;
+}
+
+.docs-prose ol {
+  list-style: decimal;
+}
+
+.docs-prose li + li,
+.docs-prose li > * + * {
+  margin-top: 0.5rem;
 }
 
 .docs-prose li::marker {
@@ -98,9 +152,16 @@ textarea {
   background: hsl(var(--syntax-surface));
   border: 1px solid hsl(var(--docs-divider));
   border-radius: 3px;
-  padding: 0.15em 0.4em;
-  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  font-size: 0.875em;
   color: hsl(var(--syntax-identifier));
+  overflow-wrap: anywhere;
+}
+
+.docs-prose th code:not(pre code),
+.docs-prose td code:not(pre code) {
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 
 .docs-prose strong {
@@ -111,7 +172,7 @@ textarea {
 /* ── Docs nav cards (prev/next) ── */
 
 .docs-nav-card {
-  background: hsl(var(--docs-surface));
+  background: hsl(var(--syntax-surface));
   transition: background 300ms ease;
 }
 
@@ -122,13 +183,13 @@ textarea {
     hsl(0, 0%, 4%);
 }
 
+/* Both tickers hold their text four times, so moving by half of it lands on the same picture. */
 @keyframes ticker {
-  0% { transform: translateY(0); }
-  100% { transform: translateY(-50%); }
+  to { transform: translateY(-50%); }
 }
 
-@keyframes blink {
-  50% { opacity: 0; }
+@keyframes ticker-x {
+  to { transform: translateX(-50%); }
 }
 
 @keyframes blink-caret {

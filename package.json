@@ -10,7 +10,7 @@
     "typecheck": "bun run --filter @trnr/gen-gen typecheck && bun run --filter @trnr/kubb-plugin-gen-gen typecheck",
     "test": "bun run --filter @trnr/gen-gen test && bun run --filter @trnr/kubb-plugin-gen-gen test",
     "test:core": "cd blood && blood pkg fetch && blood check && blood lint && blood test",
-    "check": "bun run test:core && bun run typecheck && bun run test && bun run --filter gen-gen-website typecheck && bun run --filter gen-gen-website build",
+    "check": "bun run test:core && bun run typecheck && bun run test && bun run --filter gen-gen-website typecheck && bun run --filter gen-gen-website test && bun run --filter gen-gen-website build",
     "web:dev": "bun run --filter gen-gen-website dev",
     "web:build": "bun run --filter gen-gen-website build",
     "web:typecheck": "bun run --filter gen-gen-website typecheck",

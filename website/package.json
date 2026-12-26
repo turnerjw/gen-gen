@@ -3,12 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "core": "bun run --cwd ../packages/gen-gen build:core",
+    "demo": "bun ../packages/gen-gen/src/cli.ts --input src/demo/data-gen.ts",
+    "predev": "bun run core && bun run demo",
     "dev": "vite",
+    "prebuild": "bun run core && bun run demo",
     "build": "vite build",
     "preview": "vite preview",
+    "pretest": "bun run core",
+    "test": "bun test",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@faker-js/faker": "^10.3.0",
     "@fontsource-variable/outfit": "^5.2.8",
     "@fontsource/instrument-serif": "^5.2.8",
     "@tanstack/react-router": "^1.120.5",

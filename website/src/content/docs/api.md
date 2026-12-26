@@ -14,14 +14,13 @@ import { generateDataFile } from "@trnr/gen-gen";
 
 The main entry point `@trnr/gen-gen` exports:
 
-- `generateDataFile` -- the core generation function
-- `GenerateOptions` -- options type
-- `GenerateResult` -- result type
-- `GenGenConfigOptions` -- config options type
-- `FakerStrategyContext` -- strategy context type
-- `FakerStrategyResult` -- strategy result type
-
-The Vite plugin is exported from a separate entry point: `@trnr/gen-gen/vite`.
+- `generateDataFile`: the core generation function
+- `GenerateOptions`: options type
+- `GenerateResult`: result type
+- `GenGenConfigOptions`: config options type
+- `FakerStrategyContext`: strategy context type
+- `FakerStrategyResult`: strategy result type
+- `genGenPlugin` and `GenGenPluginOptions`: the [Vite plugin](/docs/vite-plugin), also exported from `@trnr/gen-gen/vite`
 
 ## GenerateOptions
 
@@ -36,10 +35,10 @@ interface GenerateOptions {
   /** Whether to write the result back to the file. Default: true */
   write?: boolean;
 
-  /** Exit with error if generation emits warnings. Default: false */
+  /** Throw if generation emits warnings. Default: false */
   failOnWarn?: boolean;
 
-  /** Reuse a TypeScript LanguageService for better performance in watch scenarios */
+  /** Supplies the TypeScript program to read types from, instead of a new one */
   languageService?: ts.LanguageService;
 }
 ```

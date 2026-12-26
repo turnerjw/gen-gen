@@ -2,7 +2,7 @@
 
 `gen-gen` generates Faker-based test data factories from imported TypeScript types.
 
-Track implemented and planned features in [PROGRESS.md](./PROGRESS.md).
+Read the [docs](https://gen-gen.trnr.ca/docs) or try it in the [playground](https://gen-gen.trnr.ca/playground).
 
 ## Install
 
@@ -15,15 +15,18 @@ npm install -D @trnr/gen-gen typescript @faker-js/faker
 Given a type like `Pokemon`, gen-gen produces:
 
 ```ts
-export function generatePokemon(overrides?: Partial<Pokemon>): Pokemon {
-  return {
+export function generatePokemon(overrides?: Partial<Pokemon> | GeneratePokemonCallbackParam): Pokemon {
+  const base: Pokemon = {
     id: faker.number.int({ min: 1, max: 1000 }),
     name: faker.word.noun(),
     type: faker.word.noun(),
-    ...overrides,
   };
+  const generate = __genGenCreateHelper(base);
+  return generate(overrides);
 }
 ```
+
+The types and helper functions that this uses are written into the same file.
 
 Overrides accept either a `Partial<T>` object or a callback that receives nested generator helpers:
 
@@ -37,7 +40,7 @@ const data = generateUnnamedNestedExample(({ generateB }) => ({
 ## CLI
 
 ```bash
-gen-gen --input example/basic/data-gen.ts
+npx gen-gen --input src/data-gen.ts
 ```
 
 | Option | Description |
@@ -48,12 +51,13 @@ gen-gen --input example/basic/data-gen.ts
 | `--dry-run` | Print resulting file instead of writing |
 | `--fail-on-warn` | Fail when warnings are emitted |
 | `-w, --watch` | Regenerate on changes |
+| `-h, --help` | Show the help message |
 
 ## Vite plugin
 
 ```ts
 import { defineConfig } from "vite";
-import { genGenPlugin } from "@trnr/gen-gen";
+import { genGenPlugin } from "@trnr/gen-gen/vite";
 
 export default defineConfig({
   plugins: [
@@ -71,21 +75,20 @@ To generate from an OpenAPI spec instead of TypeScript types, use [`@trnr/kubb-p
 
 ## Input file shape
 
-The input file should:
-
-1. Import the types you want factories for.
-2. Include a marker comment containing `Generated below - DO NOT EDIT`.
+The input file imports the types you want factories for, with `import type`. gen-gen replaces everything below a comment that contains `Generated below - DO NOT EDIT`, and adds that comment at the end if it's missing.
 
 Optional features:
 
 - `type ConcreteGenerics = [...]` — specify concrete generic instantiations.
 - `type IncludeGenerators = [...]` / `type ExcludeGenerators = [...]` — filter generated targets.
 - `const FakerOverrides = { ... }` — per-field/per-type faker expressions.
+- `const FakerStrategy = (context) => ...` — a fallback for fields without an override.
 - `const GenGenConfig = { ... }` — generation options (see [Configuration](#configuration)).
 - `@gen-gen-ignore` on types or properties — skip generation.
 
 ```ts
-import type { APIResponse, Pokemon } from "./types";
+import { APIResponse } from "./types";
+import type { Pokemon } from "./types";
 
 type ConcreteGenerics = [APIResponse<Pokemon>];
 
@@ -106,7 +109,7 @@ Override keys are matched in priority order:
 1. `<RootType>.<path.to.field>` (e.g. `Pokemon.id`)
 2. `path.to.field` (e.g. `profile.locale`)
 3. Final property name (e.g. `email`)
-4. Type text (e.g. `APIResponse<Pokemon>`)
+4. The property's type as declared, then its alias, then its resolved text (e.g. `APIResponse<Pokemon>`)
 
 Unused override keys emit warnings.
 
@@ -124,7 +127,7 @@ const GenGenConfig = {
 
 | Option | Values | Default | Description |
 |---|---|---|---|
-| `deepMerge` | `true` / `false` | `false` | Merge overrides recursively instead of shallow spread |
+| `deepMerge` | `true` / `false` | `true` | Merge overrides recursively instead of shallow spread |
 | `optionalProperties` | `"include"` / `"omit"` | `"include"` | Include or omit optional properties in generated objects |
 | `indexSignatures` | `"ignore"` / `"warn"` | `"ignore"` | Warn when index signatures are present but not materialized |
 
@@ -162,8 +165,10 @@ result.watchedFiles; // files that should trigger regeneration
 
 ## Development
 
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for what you need to install.
+
 ```bash
 bun run build
 bun run typecheck
-bun test
+bun run test
 ```

@@ -82,6 +82,14 @@ export const docsNav: DocsNavItem[] = [
     section: "Integration",
   },
   {
+    title: "Kubb Plugin",
+    to: "/docs/kubb-plugin",
+    description: "Generate test data functions from an OpenAPI spec.",
+    sourcePath: "website/src/content/docs/kubb-plugin.md",
+    keywords: ["kubb", "openapi", "swagger", "plugin-faker", "msw", "spec"],
+    section: "Integration",
+  },
+  {
     title: "Working with LLMs",
     to: "/docs/working-with-llms",
     description: "Use AI coding agents to write tests with gen-gen generators.",

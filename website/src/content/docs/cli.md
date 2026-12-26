@@ -62,7 +62,7 @@ Continuously regenerate when your types or data-gen file change.
 npx gen-gen --input src/data-gen.ts --watch
 ```
 
-Watch mode automatically tracks all non-`node_modules`, non-`.d.ts` source files that the TypeScript compiler discovers. When any of them change, generation re-runs with an 80ms debounce.
+Watch mode follows every source file that your `data-gen.ts` imports, directly or not, outside `node_modules`. It generates again 80 ms after a change, so files saved together share a run.
 
 ### Custom working directory
 

@@ -14,9 +14,14 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
+      // The playground runs the library's own source, not a published build.
+      "@gen-gen": path.resolve(__dirname, "../packages/gen-gen/src"),
     },
   },
   build: {
     outDir: "dist",
+  },
+  worker: {
+    format: "es",
   },
 });

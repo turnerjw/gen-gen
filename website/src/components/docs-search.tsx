@@ -1,10 +1,10 @@
+import {Dialog} from "@base-ui/react/dialog";
 import {Command} from "cmdk";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 
 import {useNavigate} from "@tanstack/react-router";
 
 import {type SearchableDoc, searchableDocs} from "@/lib/docs-content";
-import {cn} from "@/lib/utils";
 
 interface SearchResult {
   doc: SearchableDoc;
@@ -54,7 +54,7 @@ function HighlightedSnippet({snippet, query}: {snippet: string; query: string}) 
     <span>
       {parts.map((part, i) =>
         part.highlight ? (
-          <span key={i} className="font-bold text-primary">
+          <span key={i} className="font-bold text-docs-link">
             {part.text}
           </span>
         ) : (
@@ -70,11 +70,15 @@ export function DocsSearchTrigger({onClick}: {onClick: () => void}) {
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center justify-between border-brand border-syntax-border bg-syntax-surface px-2 py-1.5 text-sm text-[#555] transition-colors hover:border-primary hover:text-docs-muted"
+      aria-haspopup="dialog"
+      className="flex min-h-10 items-center justify-between gap-3 border border-control bg-syntax-surface px-3 text-sm text-docs-text transition-colors hover:border-primary hover:text-background md:min-h-9 md:w-full"
     >
-      <span>Search docs...</span>
-      <kbd className="rounded border border-syntax-border bg-foreground px-1.5 py-0.5 font-mono text-xs text-syntax-muted">
-        ⌘K
+      <span>
+        Search<span className="max-md:sr-only"> docs</span>
+      </span>
+      <kbd className="rounded-[4px] border border-docs-divider bg-foreground px-1.5 py-0.5 font-mono text-xs text-docs-muted max-md:hidden">
+        <span aria-hidden="true">⌘K</span>
+        <span className="sr-only">Command K</span>
       </kbd>
     </button>
   );
@@ -85,14 +89,9 @@ export function DocsSearch({open, onOpenChange}: {open: boolean; onOpenChange: (
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Focus input when dialog opens
   useEffect(() => {
     if (open) {
       setQuery("");
-      // cmdk handles focus internally, but schedule a fallback
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
     }
   }, [open]);
 
@@ -157,7 +156,7 @@ export function DocsSearch({open, onOpenChange}: {open: boolean; onOpenChange: (
         if (hash) {
           // Give the page a moment to render, then scroll to the heading
           requestAnimationFrame(() => {
-            document.getElementById(hash)?.scrollIntoView({behavior: "smooth"});
+            document.getElementById(hash)?.scrollIntoView();
           });
         } else {
           window.scrollTo(0, 0);
@@ -167,67 +166,65 @@ export function DocsSearch({open, onOpenChange}: {open: boolean; onOpenChange: (
     [navigate, onOpenChange],
   );
 
-  if (!open) return null;
+  const searching = query.trim() !== "";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/60" onClick={() => onOpenChange(false)} onKeyDown={() => {}} />
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/70" />
+        <Dialog.Popup
+          aria-modal="true"
+          initialFocus={inputRef}
+          className="fixed inset-x-4 top-[12vh] z-50 mx-auto max-w-lg overflow-hidden rounded-[6px] border border-control bg-foreground shadow-2xl outline-none"
+        >
+          <Dialog.Title className="sr-only">Search documentation</Dialog.Title>
+          <Command label="Search documentation" shouldFilter={false}>
+            <div className="flex items-center border-b border-docs-divider">
+              <Command.Input
+                ref={inputRef}
+                value={query}
+                onValueChange={setQuery}
+                placeholder="Search documentation..."
+                className="min-w-0 flex-1 bg-foreground px-4 py-3 text-base text-background outline-none placeholder:text-docs-muted sm:text-sm"
+              />
+              <Dialog.Close className="mr-2 px-2 py-1 text-xs text-docs-muted transition-colors hover:text-background">
+                Close
+              </Dialog.Close>
+            </div>
 
-      {/* Dialog */}
-      <Command
-        className="relative z-10 w-full max-w-lg overflow-hidden rounded border-brand border-syntax-border bg-foreground shadow-2xl"
-        shouldFilter={false}
-        onKeyDown={(e: React.KeyboardEvent) => {
-          if (e.key === "Escape") {
-            onOpenChange(false);
-          }
-        }}
-      >
-        <Command.Input
-          ref={inputRef}
-          value={query}
-          onValueChange={setQuery}
-          placeholder="Search documentation..."
-          className="w-full border-b border-syntax-border bg-foreground px-4 py-3 text-sm text-background outline-none placeholder:text-[#555]"
-        />
+            <Command.List className="max-h-[min(400px,60vh)] overflow-y-auto p-2">
+              <Command.Empty className="px-4 py-6 text-center text-sm text-docs-muted">
+                {searching ? "No results found." : "Type to search across all documentation."}
+              </Command.Empty>
 
-        <Command.List className="max-h-[300px] overflow-y-auto p-2">
-          {query.trim() === "" && (
-            <Command.Empty className="px-4 py-6 text-center text-sm text-syntax-muted">
-              Type to search across all documentation...
-            </Command.Empty>
-          )}
-
-          {query.trim() !== "" && results.length === 0 && (
-            <Command.Empty className="px-4 py-6 text-center text-sm text-syntax-muted">
-              No results found.
-            </Command.Empty>
-          )}
-
-          {results.map((result) => (
-            <Command.Item
-              key={`${result.doc.nav.to}${result.hash ? `#${result.hash}` : ""}`}
-              value={`${result.doc.nav.to}${result.hash ? `#${result.hash}` : ""}`}
-              onSelect={() => handleSelect(result.doc.nav.to, result.hash)}
-              className={cn(
-                "cursor-pointer rounded px-3 py-2 text-sm",
-                "aria-selected:bg-syntax-surface",
-              )}
-            >
-              <div className="font-semibold text-background">
-                {result.doc.nav.title}
-                {result.sectionHeading && (
-                  <span className="font-normal text-syntax-muted"> &rsaquo; {result.sectionHeading}</span>
-                )}
-              </div>
-              <div className="mt-0.5 text-xs text-docs-muted">
-                <HighlightedSnippet snippet={result.snippet} query={query.trim()} />
-              </div>
-            </Command.Item>
-          ))}
-        </Command.List>
-      </Command>
-    </div>
+              {results.map((result) => {
+                const value = `${result.doc.nav.to}${result.hash ? `#${result.hash}` : ""}`;
+                return (
+                  <Command.Item
+                    key={value}
+                    value={value}
+                    onSelect={() => handleSelect(result.doc.nav.to, result.hash)}
+                    className="cursor-pointer border-l-2 border-transparent px-3 py-2 text-sm aria-selected:border-primary aria-selected:bg-docs-surface"
+                  >
+                    <div className="font-semibold text-background">
+                      {result.doc.nav.title}
+                      {result.sectionHeading ? (
+                        <span className="font-normal text-docs-muted"> &rsaquo; {result.sectionHeading}</span>
+                      ) : null}
+                    </div>
+                    <div className="mt-0.5 text-xs text-docs-muted">
+                      <HighlightedSnippet snippet={result.snippet} query={query.trim()} />
+                    </div>
+                  </Command.Item>
+                );
+              })}
+            </Command.List>
+            <div role="status" className="sr-only">
+              {searching ? `${results.length} ${results.length === 1 ? "result" : "results"}` : ""}
+            </div>
+          </Command>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

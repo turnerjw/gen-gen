@@ -2,7 +2,7 @@ import {faker} from "@faker-js/faker";
 import type {User} from "./types";
 
 const FakerOverrides = {
-  id: () => faker.string.uuid(),
+  id: () => faker.string.nanoid(10),
   email: () => faker.internet.email(),
 };
 
@@ -133,7 +133,7 @@ export type GenerateUserCallbackParam = (helpers: GenGenHelpers<User>) => Partia
 
 export function generateUser(overrides?: Partial<User> | GenerateUserCallbackParam): User {
   const base: User = {
-    id: faker.string.uuid(),
+    id: faker.string.nanoid(10),
     name: faker.word.noun(),
     email: faker.internet.email(),
     role: faker.helpers.arrayElement(["admin", "editor", "viewer"]),

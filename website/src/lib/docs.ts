@@ -81,6 +81,8 @@ export const docsNav: DocsNavItem[] = [
     keywords: ["vite", "plugin", "dev server", "build"],
     section: "Integration",
   },
+  // The Kubb plugin's page goes here: add `content/docs/kubb-plugin.md`, a route like
+  // `routes/docs.vite-plugin.tsx`, and an entry for "/docs/kubb-plugin".
   {
     title: "Working with LLMs",
     to: "/docs/working-with-llms",

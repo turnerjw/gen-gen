@@ -6,7 +6,7 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        display: ["'Instrument Serif'", "'Instrument Serif'", "serif"],
+        display: ["'Instrument Serif'", "serif"],
         mono: ["'JetBrains Mono'", "SFMono-Regular", "Menlo", "Consolas", "monospace"],
       },
       colors: {
@@ -32,6 +32,7 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        control: "hsl(var(--control))",
         docs: {
           surface: "hsl(var(--docs-surface))",
           text: "hsl(var(--docs-text))",

@@ -13,6 +13,14 @@ export function importTypes(dataGen: string, names: string[]): string {
   return dataGen.slice(0, match.index) + line + dataGen.slice(match.index + match[0].length);
 }
 
+/**
+ * Makes names available without asking for generators. gen-gen only looks at `import type`, and
+ * warns when it finds an enum or a branded string there.
+ */
+export function importNames(dataGen: string, names: string[]): string {
+  return `import {${names.join(", ")}} from "./types";\n${dataGen}`;
+}
+
 export interface SplitOutput {
   before: string;
   /** The helper types and functions that gen-gen writes above the generators. */

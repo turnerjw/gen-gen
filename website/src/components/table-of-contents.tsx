@@ -12,19 +12,20 @@ export function TableOfContents({headings}: TableOfContentsProps) {
   if (headings.length === 0) return null;
 
   return (
-    <nav className="space-y-1 text-xs">
-      <div className="pb-1 text-xs font-semibold uppercase tracking-nav text-syntax-muted">
+    <nav aria-label="Table of contents" className="text-xs">
+      <div className="pb-2 font-semibold uppercase tracking-nav text-docs-muted">
         On this page
       </div>
       {headings.map((heading) => (
         <a
           key={heading.slug}
           href={`#${heading.slug}`}
-          className={`block transition-colors ${
+          aria-current={activeSlug === heading.slug ? "location" : undefined}
+          className={`block py-1 leading-snug transition-colors ${
             heading.level === 3 ? "pl-3" : ""
           } ${
             activeSlug === heading.slug
-              ? "font-bold text-primary"
+              ? "font-bold text-docs-link"
               : "text-docs-muted hover:text-background"
           }`}
         >

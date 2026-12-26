@@ -16,3 +16,9 @@ sh "$installer" --version "$version"
 export PATH="$HOME/.blood/bin:/usr/lib64/llvm$llvm/bin:$PATH"
 export BLOOD_CC="/usr/lib64/llvm$llvm/bin/clang"
 bun run build
+
+# A glob that matches nothing doesn't fail the build, but the playground can't run without these.
+if ! grep -q "interface CallableFunction extends Function" dist/assets/worker-*.js; then
+  echo "The playground's worker is missing TypeScript's lib files." >&2
+  exit 1
+fi

@@ -171,6 +171,19 @@ function withFixedArrays(published: string, actual: string): string {
   return fixed;
 }
 
+/**
+ * Another difference: 0.2.0 named types that the input doesn't import by full path. The random files
+ * only have `types.ts` to import from.
+ */
+function withRelativeImports<T extends {content?: string; warnings?: string[]}>(expected: T, cwd: string): T {
+  const relative = (text: string): string => text.replaceAll(`import("${cwd}/types")`, 'import("./types")');
+  return {
+    ...expected,
+    ...(expected.content !== undefined && {content: relative(expected.content)}),
+    ...(expected.warnings && {warnings: expected.warnings.map(relative)}),
+  };
+}
+
 /** Syntax errors in the generated section. The input above it can be broken on purpose. */
 function syntaxErrors(content: string): string[] {
   const code = content.slice(content.indexOf("export type FakerOverridePaths"));
@@ -194,7 +207,7 @@ describe("parity with published 0.2.0", () => {
       const {types, input} = inputFiles(seed);
       await fs.writeFile(path.join(cwd, "types.ts"), types);
       await fs.writeFile(path.join(cwd, "data-gen.ts"), input);
-      const expected = await outcome(published as typeof generateDataFile, cwd);
+      const expected = withRelativeImports(await outcome(published as typeof generateDataFile, cwd), cwd);
       const actual = await outcome(generateDataFile, cwd);
       let compared = actual;
       if ("content" in expected && "content" in actual) {

@@ -23,9 +23,7 @@ async function runCli({types, dataGen}: PlaygroundInput) {
     fs.writeFileSync(path.join(cwd, "types.ts"), types);
     fs.writeFileSync(path.join(cwd, "data-gen.ts"), dataGen);
     const {content, warnings} = await generateDataFile({cwd, write: false});
-    // Types that data-gen.ts doesn't import are written with their file's full path. The playground's
-    // files are in "/".
-    return {content: content.replaceAll(cwd, ""), warnings};
+    return {content, warnings};
   } finally {
     fs.rmSync(cwd, {recursive: true, force: true});
   }
@@ -66,9 +64,11 @@ test("reports type errors and types that aren't imported", () => {
 test("a plain import gives enums their name back, without a warning", () => {
   const types = "export enum Color { Red, Blue }\nexport interface A { color: Color }\n";
   const dataGen = 'import type {A} from "./types";\n';
-  expect(generate({types, dataGen}).namedByPath).toEqual(["Color"]);
+  const before = generate({types, dataGen});
+  expect(before.namedByImport).toEqual(["Color"]);
+  expect(before.content).toContain('as import("./types").Color,');
   const fixed = generate({types, dataGen: importNames(dataGen, ["Color"])});
-  expect(fixed.namedByPath).toEqual([]);
+  expect(fixed.namedByImport).toEqual([]);
   expect(fixed.warnings).toEqual([]);
   expect(fixed.content).toContain("as Color,");
 });

@@ -148,7 +148,7 @@ This applies to every `email` and string `id` property across all generated type
 
 ## Enums
 
-Import the enum next to your types, without `type`, so that the generated code can use its name:
+Import the enum next to your types, without `type`, so that the generated code can use its short name:
 
 ```ts
 // types.ts
@@ -196,7 +196,7 @@ import type { Invoice } from "./types";
 // Generated: total: faker.number.int({ min: 1, max: 1000 }) as AmountCents
 ```
 
-If you leave the import out, the generated code [refers to the type by its file's path](/docs/troubleshooting#generated-code-contains-importtype).
+If you leave the import out, the generated code [writes `import("./types").UserId`](/docs/troubleshooting#generated-code-contains-importtype).
 
 ## Skipping properties with @gen-gen-ignore
 

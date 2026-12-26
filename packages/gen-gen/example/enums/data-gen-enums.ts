@@ -10,6 +10,16 @@ type ConcreteGenerics = [];
  * Generated below - DO NOT EDIT
  */
 
+export type FakerOverridePaths =
+  | "Ticket.priority"
+  | "Ticket.status"
+  | "Ticket.title"
+;
+
+export type TypedFakerOverrides = {
+  [K in FakerOverridePaths | (string & {})]?: ((...args: any[]) => unknown) | string;
+};
+
 type __GenGenPlainObject<T> = T extends object
   ? T extends readonly unknown[]
     ? never
@@ -36,6 +46,13 @@ type GenGenHelpers<T extends object> = {
     : `generate${Capitalize<string & K>}Item`]: (
       overrides?: GenGenOverrides<__GenGenArrayItemPlainObject<NonNullable<T[K]>>>,
     ) => __GenGenArrayItemPlainObject<NonNullable<T[K]>>;
+} & {
+  [K in keyof T as __GenGenArrayItemPlainObject<NonNullable<T[K]>> extends never
+    ? never
+    : `generate${Capitalize<string & K>}Items`]: (
+      count: number,
+      overrides?: GenGenOverrides<__GenGenArrayItemPlainObject<NonNullable<T[K]>>>,
+    ) => __GenGenArrayItemPlainObject<NonNullable<T[K]>>[];
 };
 
 type GenGenOverrides<T extends object> = Partial<T> | ((helpers: GenGenHelpers<T>) => Partial<T>);
@@ -85,6 +102,9 @@ function __genGenCreateHelper<T extends object>(
           if (firstMergeableItem) {
             const arrayItemHelperName = `generate${key[0]?.toUpperCase() ?? ""}${key.slice(1)}Item`;
             (helpers as Record<string, unknown>)[arrayItemHelperName] = __genGenCreateHelper(firstMergeableItem, helperCache);
+            const arrayItemsHelperName = `generate${key[0]?.toUpperCase() ?? ""}${key.slice(1)}Items`;
+            (helpers as Record<string, unknown>)[arrayItemsHelperName] = (count: number, overrides?: GenGenOverrides<typeof firstMergeableItem>) =>
+              Array.from({ length: count }, () => (__genGenCreateHelper(firstMergeableItem, helperCache))(overrides));
           }
         }
 
@@ -100,7 +120,7 @@ function __genGenCreateHelper<T extends object>(
         ? (overrides as (nestedHelpers: GenGenHelpers<T>) => Partial<T>)(helpers)
         : overrides;
 
-    return { ...base, ...resolvedOverrides };
+    return __genGenMergeDeep(base, resolvedOverrides);
   };
 
   helperCache.set(base as object, generate);
@@ -111,8 +131,8 @@ export type GenerateTicketCallbackParam = (helpers: GenGenHelpers<Ticket>) => Pa
 
 export function generateTicket(overrides?: Partial<Ticket> | GenerateTicketCallbackParam): Ticket {
   const base: Ticket = {
-    status: faker.helpers.arrayElement(["draft", "active", "closed"]) as import("/Users/justinturner/Developer/gen-gen/example/enums/enum-types").Status,
-    priority: faker.helpers.arrayElement([1, 2, 10]) as import("/Users/justinturner/Developer/gen-gen/example/enums/enum-types").Priority,
+    status: faker.helpers.arrayElement(["draft", "active", "closed"]) as import("./enum-types").Status,
+    priority: faker.helpers.arrayElement([1, 2, 10]) as import("./enum-types").Priority,
     title: faker.word.noun(),
   };
   const generate = __genGenCreateHelper(base);

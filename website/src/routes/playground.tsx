@@ -131,9 +131,9 @@ function PlaygroundPage() {
               has no generator, because data-gen.ts doesn't import it.
             </ImportNotice>
           ) : null}
-          {result?.namedByPath.length ? (
-            <ImportNotice names={result.namedByPath} onImport={(names) => applyImport(importNames(dataGen, names))}>
-              is written with its file's path, because data-gen.ts doesn't import it.
+          {result?.namedByImport.length ? (
+            <ImportNotice names={result.namedByImport} onImport={(names) => applyImport(importNames(dataGen, names))}>
+              is written as import("./types"), because data-gen.ts doesn't import it.
             </ImportNotice>
           ) : null}
           {result?.warnings.length ? <Messages title="gen-gen warnings" items={result.warnings} /> : null}

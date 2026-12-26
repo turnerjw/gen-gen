@@ -88,3 +88,4 @@ This is the core loop: your tests only specify the data they care about. When yo
 - [Using Your Generators](/docs/using-generators): overrides, nested helpers, callbacks, and composition
 - [Configuration](/docs/configuration): faker overrides, strategies, and in-file options
 - [Playground](/playground): try gen-gen in your browser
+- [Kubb Plugin](/docs/kubb-plugin): generate from an OpenAPI spec instead of TypeScript types

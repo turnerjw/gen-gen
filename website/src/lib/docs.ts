@@ -81,8 +81,14 @@ export const docsNav: DocsNavItem[] = [
     keywords: ["vite", "plugin", "dev server", "build"],
     section: "Integration",
   },
-  // The Kubb plugin's page goes here: add `content/docs/kubb-plugin.md`, a route like
-  // `routes/docs.vite-plugin.tsx`, and an entry for "/docs/kubb-plugin".
+  {
+    title: "Kubb Plugin",
+    to: "/docs/kubb-plugin",
+    description: "Generate test data functions from an OpenAPI spec.",
+    sourcePath: "website/src/content/docs/kubb-plugin.md",
+    keywords: ["kubb", "openapi", "swagger", "plugin-faker", "msw", "spec"],
+    section: "Integration",
+  },
   {
     title: "Working with LLMs",
     to: "/docs/working-with-llms",

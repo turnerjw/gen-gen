@@ -16,7 +16,8 @@ export function ScrollArea({label, className, children}: ScrollAreaProps) {
   return (
     <div
       ref={ref}
-      className={cn("overflow-auto", className)}
+      // Positioned, or a link's hidden "(opens in new tab)" would escape and widen the page.
+      className={cn("relative overflow-auto", className)}
       {...(scrollable ? {tabIndex: 0, role: "group", "aria-label": label} : {})}
     >
       {children}

@@ -104,9 +104,17 @@ type ConcreteGenerics = [APIResponse<User>, APIResponse<Order>];
 
 Generates `generateUserAPIResponse()`, `generateOrderAPIResponse()`.
 
+## Tuples, Maps, Sets and other instances
+
+- `[number, string]` gets one value per element, also for optional and rest elements.
+- `Map` and `Set`, also read-only, are real ones with one to three entries.
+- Overrides reach what is inside by the path of the property (`Team.users.email` for `users: Map<string, User>`) or by type name.
+- Dates, arrays, tuples, Maps and Sets have no generator of their own. Import the type that holds them.
+- Other instances, such as `Promise`, `URL` and `Uint8Array`, are `{} as T`. Set them: `URL: () => new URL(faker.internet.url())`.
+
 ## Types that contain themselves
 
-`interface Category { name: string; children: Category[] }` gets one level of children. Below that, lists are empty and nullable or optional values are `null` or `undefined`. For more levels, nest the calls: `generateCategory({ children: [generateCategory()] })`.
+`interface Category { name: string; children: Category[] }` gets one level of children. Below that, lists, Maps and Sets are empty and nullable or optional values are `null` or `undefined`. For more levels, nest the calls: `generateCategory({ children: [generateCategory()] })`.
 
 ## Ignoring types or properties
 

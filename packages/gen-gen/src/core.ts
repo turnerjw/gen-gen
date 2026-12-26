@@ -10,13 +10,20 @@ export type Shape =
   | { kind: "literal"; of: Primitive; value: string }
   | { kind: "primitive"; of: Primitive }
   | { kind: "union"; members: Member[] }
-  | { kind: "array"; item?: number }
+  | { kind: "array" | "set"; item: number }
+  | { kind: "tuple"; elements: Element[] }
+  | { kind: "map"; key: number; value: number }
   | { kind: "null" | "undefined" | "date" | "any" | "unknown" | "object" | "opaque" };
 
 export type Member =
   | { kind: "null" | "undefined" }
   | { kind: "literal"; of: Primitive; value: string; ty: number }
   | { kind: "other"; ty: number };
+
+export interface Element {
+  ty: number;
+  kind: "required" | "optional" | "rest";
+}
 
 export interface TypeDescription {
   text: string;
@@ -34,6 +41,7 @@ export interface PropertyDescription {
 
 export interface MembersDescription {
   properties: PropertyDescription[];
+  cast?: string;
   string_index: boolean;
   number_index: boolean;
 }

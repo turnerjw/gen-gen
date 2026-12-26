@@ -152,6 +152,9 @@ Function names are built from generic arguments followed by the base type:
 - **Mixed unions** (`string | number | { ... }`) — samples across all concrete members
 - **Enums** — generated from declared member values, cast to enum type
 - **Branded/opaque primitives** (`string & { __brand: "X" }`) — faker primitive value cast to alias type
+- **Tuples** (`[number, string]`) — one value per element, optional and rest elements included
+- **`Map` and `Set`**, also read-only — a real one with one to three entries
+- **Other instances** (`Promise`, `URL`, `Uint8Array`) — `{} as T`, so set them with an override
 
 ## API
 

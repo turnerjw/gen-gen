@@ -9,13 +9,16 @@ priv fn Graph.random(mut t: std.Tape) -> Graph {
     let members: Vec<gengen.Members> = []
     for i in 0..n {
         let shape: gengen.Shape = if i == 0 { .Object } else {
-            match t.pick(9) {
+            match t.pick(13) {
                 0 => .Primitive { of: .String }
-                1 => .Array { item: .Some(t.pick(n).to_u32()) }
+                1 => .Array { item: t.pick(n).to_u32() }
                 2 => .Union { members: [.Null, .Other { ty: t.pick(n).to_u32() }] }
                 3 => .Union { members: [.Other { ty: t.pick(n).to_u32() }, .Other { ty: t.pick(n).to_u32() }] }
                 4 => .Date
                 5 => .Union { members: [.Undefined, .Other { ty: t.pick(n).to_u32() }, .Other { ty: t.pick(n).to_u32() }] }
+                6 => .Map { key: t.pick(n).to_u32(), value: t.pick(n).to_u32() }
+                7 => .Set { item: t.pick(n).to_u32() }
+                8 | 9 => .Tuple { elements: random_elements(mut t, n) }
                 _ => .Object
             }
         }
@@ -29,6 +32,16 @@ priv fn Graph.random(mut t: std.Tape) -> Graph {
         members.push(gengen.Members { properties })
     }
     Graph { types, members }
+}
+
+/// Up to two required elements, then optional ones, then a rest element.
+priv fn random_elements(mut t: std.Tape, n: u64) -> Vec<gengen.Element> {
+    let elements: Vec<gengen.Element> = []
+    let counts: [(gengen.ElementKind, u64); 3] = [(.Required, 3), (.Optional, 3), (.Rest, 2)]
+    for (kind, most) in counts {
+        for _i in 0..t.pick(most) { elements.push(gengen.Element { ty: t.pick(n).to_u32(), kind }) }
+    }
+    elements
 }
 
 layer Fixed(graph: view Graph): gengen.Host {

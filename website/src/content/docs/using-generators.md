@@ -91,7 +91,7 @@ const draft = generateCheckoutDraft((helpers) => ({
 // items has exactly 5 items
 ```
 
-Within one call, these helpers start from the same random item, so items differ only where you override them.
+Within one call, these helpers start from the same random item, so items differ only where you override them. For a tuple, that is its first object.
 
 ## Union types
 
@@ -111,6 +111,34 @@ const example = generateUnionExample({ status: "error" });
 
 When the field is an object union, deep merge adds your override to whichever variant was picked, and that variant's own fields stay. If a test compares the whole object, build that field by hand and add it to the result: `{ ...generateEvent(), payload }`.
 
+## Tuples, Maps and Sets
+
+A tuple has one value for each element, in order. A `Map` or `Set` is a real one with one to three entries, or fewer if some of them are equal:
+
+```ts
+// Given: interface Stock { size: [width: number, unit: string]; counts: Map<string, number>; tags: ReadonlySet<string> }
+const stock = generateStock();
+// stock.size is like [412, "harbor"]
+// stock.counts.get(key) works
+// stock.tags has one to three words
+```
+
+Optional elements, as in `[string, number?]`, and rest elements, as in `[string, ...number[]]`, have one value too. With `optionalProperties: "omit"`, optional elements are left out.
+
+What is inside has the path of the property, as in arrays. For `users: Map<string, User>` in `Team`, the key `Team.users.email` in `FakerOverrides` sets the email of each user. A type's name as the key, such as `UserId`, also reaches elements, keys and values.
+
+Like arrays, dates, Maps and Sets have no generator of their own. Import the type that holds them.
+
+gen-gen doesn't make other instances. It writes `{} as T` for types with a member such as `[Symbol.iterator]`, and for built-in ones that hold such a type: `Promise`, `RegExp`, `Uint8Array` and `URL`, for example. Set them in `FakerOverrides`:
+
+```ts
+const FakerOverrides = {
+  URL: () => new URL(faker.internet.url()),
+};
+```
+
+Members that your own types name by a symbol, such as a `[brand]`, and `#private` ones are left out, and the object is cast to its type.
+
 ## Types that contain themselves
 
 A type can contain itself, directly or through other types. Its values have one level of children and then stop:
@@ -123,7 +151,7 @@ const category = generateCategory();
 // category.children[0].parent is null
 ```
 
-At the last level, lists are empty and values that can be `null` or `undefined` are. A union picks a member that doesn't lead back to the same type. This includes unions such as `Text | Link | null`, which are never `null` elsewhere.
+At the last level, lists, Maps and Sets are empty, optional tuple elements are left out, and values that can be `null` or `undefined` are. A union picks a member that doesn't lead back to the same type. This includes unions such as `Text | Link | null`, which are never `null` elsewhere.
 
 For more levels, build them with overrides:
 

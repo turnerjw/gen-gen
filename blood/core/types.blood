@@ -1,7 +1,8 @@
 namespace gengen;
 
 /// What the generator can do with a type. The host picks the first variant that fits, in the order
-/// `Branded`, `Enum`, literals, primitives, `Union`, `Array`, `Date`, `Any`, `Unknown`, `Object`.
+/// `Branded`, `Enum`, literals, primitives, `Union`, `Array`, `Tuple`, `Map`, `Set`, `Date`, `Any`,
+/// `Unknown`, `Object`.
 @derive(std.Json, Eq, Show)
 @std.Json(tag: "kind", rename_all: "camelCase")
 pub enum Shape {
@@ -15,8 +16,12 @@ pub enum Shape {
     Null
     Undefined
     Union { members: Vec<Member> }
-    /// An array or a tuple. A tuple uses its first element's type.
-    Array { item: Option<u32> }
+    Array { item: u32 }
+    Tuple { elements: Vec<Element> }
+    /// JavaScript's own `Map` or `ReadonlyMap`.
+    Map { key: u32, value: u32 }
+    /// JavaScript's own `Set` or `ReadonlySet`.
+    Set { item: u32 }
     Date
     Any
     Unknown
@@ -35,6 +40,15 @@ pub enum Member {
     Literal { of: Primitive, value: str, ty: u32 }
     Other { ty: u32 }
 }
+
+/// An element of a tuple.
+@derive(std.Json, Copy, Eq, Show)
+pub struct Element { pub ty: u32, pub kind: ElementKind }
+
+/// `Rest` is any number of elements, as in `...string[]`. No `Optional` follows it.
+@derive(std.Json, Copy, Eq, Show)
+@std.Json(rename_all: "lowercase")
+pub enum ElementKind { Required, Optional, Rest }
 
 @derive(std.Json, Copy, Eq, Show)
 @std.Json(rename_all: "lowercase")
@@ -61,6 +75,8 @@ pub struct Property {
 @derive(std.Json, Eq, Show)
 pub struct Members {
     pub properties: Vec<Property>
+    /// The type to cast the object to, if it has members that can't be written.
+    pub cast: Option<str> = .None
     pub string_index: bool = false
     pub number_index: bool = false
 }

@@ -9,15 +9,19 @@ const MAX_DEPTH: u64 = 8
 const MAX_TYPES: u64 = 1000
 const MAX_LEVELS: u64 = 12
 
+/// How deep arrays, tuples, Maps and Sets can be inside each other with no object in between. Generic
+/// ones can grow forever too, as in `type Grow<T> = [T, Grow<T[]> | null]`.
+const MAX_LISTS: u64 = 8
+
 pub struct Emitter {
     /// Type text to the number of the function that generates it.
     priv functions: Map<str, u64>
     /// The types being written right now. Meeting one again means the type contains itself.
     priv active: Set<str>
-    /// The arrays being written inside the innermost object. `type Json = string | Json[]` contains
-    /// itself without an object in between, so `active` alone wouldn't stop it.
-    priv arrays: Vec<str>
-    /// The unions being written inside the innermost object or array. TypeScript flattens a union in
+    /// The arrays, tuples, Maps and Sets being written inside the innermost object. `type Json =
+    /// string | Json[]` contains itself without an object in between, so `active` alone wouldn't stop it.
+    priv lists: Vec<str>
+    /// The unions being written inside the innermost object or list. TypeScript flattens a union in
     /// a union, but an API schema can hold one that contains itself.
     priv unions: Vec<str>
     /// Where a type was cut off, by the number in its `Endless`.
@@ -49,7 +53,7 @@ priv fn written(request: gengen.Request, targets: [gengen.Target]) -> (Emitter, 
     let e = Emitter {
         functions: numbers,
         active: Set.new(),
-        arrays: [],
+        lists: [],
         unions: [],
         cuts: [],
         again: false,
@@ -77,6 +81,7 @@ pub fn functions(request: gengen.Request, targets: [gengen.Target]) -> Output ne
     for i in 0..targets.len() { sections.push(function(targets[i], values[i].code(names), request.deep_merge)) }
     let content = "${override_paths(e.paths)}\n\n${gengen.runtime.helpers(request.deep_merge)}"
     if values.any({ v => v.needs_helper() }) { content.push("\n\n${gengen.value.HELPER.trim()}") }
+    if sections.any({ s => s.contains("__genGenTuple(") }) { content.push("\n\n${gengen.value.TUPLE_HELPER.trim()}") }
     for section in sections {
         content.push("\n\n")
         content.push(section)
@@ -110,6 +115,7 @@ priv fn function(target: gengen.Target, body: str, deep_merge: bool) -> str {
 priv fn Emitter.object(mut e: Emitter, id: u32, depth: u64, root: str, path: [str]) -> gengen.value.Value needs { gengen.Host } fails { std.json.Bad } {
     let members = gengen.Host.members(id)?
     e.note_index_signature(members, root, path)
+    if members.properties.is_empty() && members.cast is .Some(text) { return code("{} as ${text}") }
     e.literal(members, depth, root, path)?
 }
 
@@ -123,7 +129,7 @@ priv fn Emitter.literal(mut e: Emitter, members: gengen.Members, depth: u64, roo
         let key = if gengen.text.needs_quotes(p.name) { gengen.text.quote(p.name) } else { p.name.clone() }
         fields.push(gengen.value.Field { key, value })
     }
-    .Object { fields }
+    .Object { fields, cast: members.cast.clone() }
 }
 
 priv fn below(path: [str], name: str) -> Vec<str> {
@@ -134,7 +140,10 @@ priv fn below(path: [str], name: str) -> Vec<str> {
 
 /// The value of a property marked with `@gen-gen-ignore`.
 priv fn ignored(t: gengen.Type) -> gengen.value.Value {
-    code(if t.shape is .Object { "{} as ${t.text}" } else { "undefined as unknown as ${t.text}" })
+    code(match t.shape {
+        .Object | .Map { .. } | .Set { .. } => "{} as ${t.text}"
+        _ => "undefined as unknown as ${t.text}"
+    })
 }
 
 priv fn code(move text: str) -> gengen.value.Value { .Code { text } }
@@ -153,7 +162,7 @@ priv fn Emitter.value(mut e: Emitter, id: u32, depth: u64, root: str, path: [str
         .Enum { values } => {
             code(if values.len() == 1 { "${values[0]} as ${t.text}" } else { "${gengen.value.pick(values)} as ${t.text}" })
         }
-        .Literal { value, .. } => code(value.clone())
+        .Literal { value, .. } => .Literal { text: value.clone() }
         .Primitive { of } => code(primitive(of))
         .Null => code("null")
         .Undefined => code("undefined")
@@ -164,17 +173,18 @@ priv fn Emitter.value(mut e: Emitter, id: u32, depth: u64, root: str, path: [str
             e.unions.truncate(e.unions.len() - 1)
             value
         }
-        .Array { item } => {
-            if e.arrays.contains(t.text) { return .Empty }
-            e.arrays.push(t.text.clone())
-            let unions = std.mem.take(mut e.unions)
-            let each = match item {
-                .Some(inner) => e.value(inner, depth + 1, root, path, declared)?
-                .None => code(primitive(.String))
-            }
-            e.unions = move unions
-            e.arrays.truncate(e.arrays.len() - 1)
-            .List { item: each }
+        .Array { item } => e.list(.Array, [required(item)], t.text, depth, root, path, declared)?
+        .Set { item } => e.list(.Set, [required(item)], t.text, depth, root, path, declared)?
+        .Map { key, value } => e.list(.Map, [required(key), required(value)], t.text, depth, root, path, declared)?
+        .Tuple { elements } => {
+            let inside_itself = e.lists.contains(t.text)
+            if e.lists.len() == MAX_LISTS || (inside_itself && e.again) { return .Endless { text: t.text.clone(), cut: .None } }
+            // It is written once more inside itself, so that it has a level of children.
+            let again = e.again
+            e.again = again || inside_itself
+            let written = e.elements(elements, t.text, depth, root, path, declared)?
+            e.again = again
+            .Tuple { elements: written }
         }
         .Date => e.generated(t.text) ?? code("faker.date.recent()")
         .Any => e.generated(t.text) ?? code("faker.word.noun() as any")
@@ -188,6 +198,37 @@ priv fn Emitter.value(mut e: Emitter, id: u32, depth: u64, root: str, path: [str
             .Endless { text: t.text.clone(), cut: .Some(e.cuts.len() - 1) }
         }
     }
+}
+
+priv fn required(ty: u32) -> gengen.Element { gengen.Element { ty, kind: .Required } }
+
+/// An array, a `Set`, or a `Map` with its key and value as `items`.
+priv fn Emitter.list(
+    mut e: Emitter, kind: gengen.value.ListKind, items: [gengen.Element], text: str, depth: u64, root: str, path: [str], declared: Option<str>,
+) -> gengen.value.Value needs { gengen.Host } fails { std.json.Bad } {
+    if e.lists.len() == MAX_LISTS || e.lists.contains(text) { return .Empty { kind } }
+    let elements = e.elements(items, text, depth, root, path, declared)?
+    .List { kind, item: if kind == .Map { .Tuple { elements } } else { elements[0].value.clone() } }
+}
+
+/// What a list or a tuple holds. Everything in it has the path of the whole, as it has no name.
+priv fn Emitter.elements(
+    mut e: Emitter, elements: [gengen.Element], text: str, depth: u64, root: str, path: [str], declared: Option<str>,
+) -> Vec<gengen.value.Element> needs { gengen.Host } fails { std.json.Bad } {
+    e.lists.push(text.clone())
+    let unions = std.mem.take(mut e.unions)
+    let written: Vec<gengen.value.Element> = []
+    let omitted = false
+    for element in elements {
+        // A rest element can't take the place of an optional one before it.
+        if e.omit_optional && element.kind == .Optional { omitted = true }
+        if omitted && element.kind != .Required { continue }
+        let value = e.value(element.ty, depth + 1, root, path, declared)?
+        written.push(gengen.value.Element { value, required: element.kind == .Required })
+    }
+    e.unions = move unions
+    e.lists.truncate(e.lists.len() - 1)
+    written
 }
 
 /// The user's expression for a value, if an override or the strategy has one.
@@ -208,12 +249,12 @@ priv fn Emitter.nested(mut e: Emitter, id: u32, text: str, depth: u64, root: str
     e.active.insert(text.clone())
     let members = gengen.Host.members(id)?
     e.note_index_signature(members, root, path)
-    let arrays = std.mem.take(mut e.arrays)
+    let lists = std.mem.take(mut e.lists)
     let unions = std.mem.take(mut e.unions)
-    let nested = if members.properties.is_empty() { code("{} as ${text}") } else {
+    let nested = if members.properties.is_empty() { code("{} as ${members.cast.clone() ?? text.clone()}") } else {
         e.literal(members, depth + 1, root, path)?
     }
-    e.arrays = move arrays
+    e.lists = move lists
     e.unions = move unions
     let _ = e.active.remove(text)
     nested
@@ -239,7 +280,7 @@ priv fn Emitter.settle(mut e: Emitter, v: gengen.value.Value, endless: bool) -> 
             e.again = false
             e.settle(more, false)?
         }
-        .Object { fields } => {
+        .Object { fields, cast } => {
             let settled: Vec<gengen.value.Field> = []
             for f in fields {
                 let numbers: Vec<u64> = []
@@ -251,16 +292,21 @@ priv fn Emitter.settle(mut e: Emitter, v: gengen.value.Value, endless: bool) -> 
                 }
                 settled.push(gengen.value.Field { key: f.key.clone(), value: e.settle(f.value, recursive)? })
             }
-            .Object { fields: settled }
+            .Object { fields: settled, cast: cast.clone() }
         }
-        .List { item } => .List { item: e.settle(item, endless)? }
+        .Tuple { elements } => {
+            let settled: Vec<gengen.value.Element> = []
+            for m in elements { settled.push(gengen.value.Element { value: e.settle(m.value, endless)?, required: m.required }) }
+            .Tuple { elements: settled }
+        }
+        .List { kind, item } => .List { kind, item: e.settle(item, endless)? }
         .Maybe { value, none } => .Maybe { value: e.settle(value, endless)?, none: none.clone() }
         .Pick { values, none } => {
             let settled: Vec<gengen.value.Value> = []
             for m in values { settled.push(e.settle(m, endless)?) }
             .Pick { values: settled, none: none.clone() }
         }
-        .Code { .. } | .Call { .. } | .Empty | .Nested { .. } => v.clone()
+        .Code { .. } | .Literal { .. } | .Call { .. } | .Empty { .. } | .Nested { .. } => v.clone()
     }
 }
 
@@ -268,14 +314,15 @@ priv fn Emitter.settle(mut e: Emitter, v: gengen.value.Value, endless: bool) -> 
 priv fn push_cuts(v: gengen.value.Value, mut out: Vec<u64>) {
     match v {
         .Endless { cut: .Some(number), .. } => out.push(number)
-        .List { item } => push_cuts(item, mut out)
+        .Tuple { elements } => { for m in elements { push_cuts(m.value, mut out) } }
+        .List { item, .. } => push_cuts(item, mut out)
         .Maybe { value, .. } => push_cuts(value, mut out)
         .Pick { values, .. } => { for m in values { push_cuts(m, mut out) } }
         _ => {}
     }
 }
 
-/// A type that another one holds, `level` objects further in.
+/// A type that another one holds, `level` objects, tuples, Maps and Sets further in.
 priv struct Part { id: u32, level: u64, path: Vec<str>, declared: Option<str> }
 
 /// Whether an object's type holds itself, other than behind an override.
@@ -306,7 +353,14 @@ priv fn Emitter.leads_to_itself(mut e: Emitter, at: Cut) -> bool needs { gengen.
             .Union { members } => {
                 for m in members { if m is .Other { ty } { queue.push(Part { id: ty, ..part.clone() }) } }
             }
-            .Array { item: .Some(ty) } => queue.push(Part { id: ty, ..part.clone() })
+            .Array { item } => queue.push(Part { id: item, ..part.clone() })
+            .Set { item } => queue.push(Part { id: item, level: part.level + 1, ..part.clone() })
+            .Map { key, value } => {
+                for ty in [key, value] { queue.push(Part { id: ty, level: part.level + 1, ..part.clone() }) }
+            }
+            .Tuple { elements } => {
+                for m in elements { queue.push(Part { id: m.ty, level: part.level + 1, ..part.clone() }) }
+            }
             .Object => e.push_parts(mut queue, part.id, part.level + 1, part.path)?
             _ => {}
         }

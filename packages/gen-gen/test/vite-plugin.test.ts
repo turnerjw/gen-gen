@@ -145,6 +145,78 @@ describe("vite plugin", () => {
     expect(errors[0]?.message).toBe("[gen-gen] generation failed during watch");
   });
 
+  test("changes during a run share one more run, and one reload", async () => {
+    const listeners: Array<(file: string) => void> = [];
+    let reloads = 0;
+    let running = 0;
+    let most = 0;
+    let runs = 0;
+
+    const plugin = createGenGenPlugin(
+      {},
+      {
+        async generate() {
+          runs += 1;
+          running += 1;
+          most = Math.max(most, running);
+          await Bun.sleep(20);
+          running -= 1;
+          return createResult({watchedFiles: ["/tmp/a.ts"], changed: runs > 1});
+        },
+        warn() {},
+        error() {},
+      },
+    );
+    plugin.configureServer({
+      watcher: {on: (_event, listener) => listeners.push(listener)},
+      ws: {send: () => (reloads += 1)},
+    });
+    await plugin.buildStart.call({addWatchFile() {}});
+
+    await Promise.all([listeners[0]?.("/tmp/a.ts"), listeners[0]?.("/tmp/a.ts"), listeners[0]?.("/tmp/a.ts")]);
+    expect({most, runs, reloads}).toEqual({most: 1, runs: 2, reloads: 1});
+  });
+
+  test("runs again if a file changed while the plugin still ignored it", async () => {
+    let runs = 0;
+    const plugin = createGenGenPlugin(
+      {},
+      {
+        async generate() {
+          runs += 1;
+          return createResult({watchedFiles: ["/tmp/a.ts"]});
+        },
+        outdated: () => runs === 1,
+        warn() {},
+        error() {},
+      },
+    );
+    plugin.configureServer({watcher: {on() {}}, ws: {send() {}}});
+    await plugin.buildStart.call({addWatchFile() {}});
+    await Bun.sleep(140);
+    expect(runs).toBe(2);
+  });
+
+  test("a failed first run fails a build, but the dev server waits for a fix", async () => {
+    const failing = {
+      async generate(): Promise<GenerateResult> {
+        throw new Error("boom");
+      },
+      files: () => ["/tmp/a.ts"],
+      warn() {},
+      error() {},
+    };
+    const watched: string[] = [];
+    const context = {addWatchFile: (file: string) => watched.push(file)};
+
+    await expect(createGenGenPlugin({}, failing).buildStart.call(context)).rejects.toThrow("boom");
+    expect(watched).toEqual([path.resolve("/tmp/a.ts")]);
+
+    const dev = createGenGenPlugin({}, failing);
+    dev.configureServer({watcher: {on() {}}, ws: {send() {}}});
+    await dev.buildStart.call(context);
+  });
+
   test("emits watch diagnostics logs when enabled", async () => {
     const listeners: Array<(file: string) => void> = [];
     const warnings: string[] = [];

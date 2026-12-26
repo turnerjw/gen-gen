@@ -5,6 +5,7 @@ import ts from "typescript";
 import {loadCore} from "./core-file.js";
 import {COMPILER_OPTIONS, generateSource} from "./generate-source.js";
 
+export {COMPILER_OPTIONS};
 export type {
   FakerOverrideInput,
   FakerStrategyContext,
@@ -19,7 +20,8 @@ export interface GenerateOptions {
   cwd?: string;
   write?: boolean;
   failOnWarn?: boolean;
-  languageService?: ts.LanguageService;
+  /** Supplies the program to read types from, instead of a new one. */
+  languageService?: Pick<ts.LanguageService, "getProgram">;
 }
 
 export interface GenerateResult {
@@ -30,7 +32,7 @@ export interface GenerateResult {
   warnings: string[];
 }
 
-const DEFAULT_INPUT = "data-gen.ts";
+export const DEFAULT_INPUT = "data-gen.ts";
 
 export async function generateDataFile(options: GenerateOptions = {}): Promise<GenerateResult> {
   const cwd = options.cwd ?? process.cwd();

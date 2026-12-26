@@ -160,6 +160,7 @@ Tests live in `packages/gen-gen/test/`. The test files map to source modules:
 | `parity.test.ts` | The same output as published 0.2.0 on random input, from one run and from watch mode. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
 | `recursive-types.test.ts` | Types that contain themselves, with random types whose values are checked. `RECURSION_CASES=400` searches further, and `RECURSION_SEED` repeats a failure |
 | `override-types.test.ts` | Which overrides type-check, with `tsc` and the language service |
+| `instance-overrides.test.ts` | Class instances in overrides and in generated values, and plain objects from other realms |
 | `type-imports.test.ts` | Types that `data-gen.ts` doesn't import: the same output in every folder, and on Windows |
 | `cli-core.test.ts` | Argument parsing, `--check`/`--dry-run` behavior |
 | `cli-watch.test.ts` | Watch mode: debounce, watcher refresh, diagnostics |

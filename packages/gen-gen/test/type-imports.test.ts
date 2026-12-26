@@ -8,6 +8,7 @@ import {generateDataFile as published} from "gen-gen-published";
 import {loadCore} from "../src/core-file";
 import {generateSource} from "../src/generate-source";
 import {COMPILER_OPTIONS, generateDataFile} from "../src/generator";
+import {withWholeInstances} from "./with-whole-instances";
 
 type Files = Record<string, string>;
 
@@ -237,7 +238,7 @@ const FakerStrategy = (ctx) => ctx.typeText === 'import("./types").Kind' ? () =>
     });
     const {content} = await generateDataFile({cwd, write: false});
     expect(content).toContain('hidden: "a" as Hidden,');
-    expect(content).toBe((await published({cwd, write: false})).content);
+    expect(content).toBe(withWholeInstances((await published({cwd, write: false})).content, content));
   });
 
   test("keep text that only looks like an import", async () => {

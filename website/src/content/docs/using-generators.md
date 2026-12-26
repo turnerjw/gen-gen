@@ -46,9 +46,13 @@ const user = generateUserProfile({
 
 TypeScript accepts a partial object wherever the merge can always fill in the rest. Other values have to be whole:
 
-- **Arrays, dates and functions** replace the generated value.
+- **Arrays, functions and instances**, such as a date, a `Map`, a `URL` or an object of your own class, replace the generated value and stay the same object.
 - **Objects that can be `null`, `undefined` or something else** may have no generated object to merge into. Pass a whole one, such as `{ address: generateAddress({ city: "Oslo" }) }`.
 - **Unions of objects** may have generated another variant. Fields that every variant has can be set alone. For anything else, pass a whole variant.
+
+Only plain objects merge. Give a nested instance all of its fields, because nothing fills in the rest and TypeScript can't always tell it from a partial object. Where an expression in `FakerOverrides` makes an instance, such as `() => new Money()`, a partial object replaces it, and there is no nested helper for it.
+
+An instance as the whole override, as in `generateUser(new User())`, gives its own fields to a new plain object. gen-gen fills in the ones it doesn't have.
 
 Without deep merge, passing `{ profile: { settings: { theme: "dark" } } }` would wipe out `locale` and `name`. Deep merge is enabled by default and can be disabled with `GenGenConfig` (see [Configuration](/docs/configuration)).
 

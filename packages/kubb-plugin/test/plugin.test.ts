@@ -114,6 +114,7 @@ ${whole}generateOwner({ old: { place: { x: "1" } } });
 ${whole}generateOwner({ pet: { kind: "cat" } });
 ${whole}generateOwner({ pet: { lives: 9 } });
 ${whole}generateOwner({ photo: { size: 1 } });
+${whole}generateOwner(({ generatePhoto }) => ({}));
 ${whole}generateOwner({ addresses: [{ city: "Oslo" }] });
 `;
     const wrong = "// @ts-expect-error\n";
@@ -139,6 +140,20 @@ ${whole}generateOwner({ addresses: [{ city: "Oslo" }] });
       });
       expect(owner).toMatchObject({home: address, work: address, old: address, pet: {home: address}});
       expect(owner.settings).toEqual({theme: expect.any(String), limits: {max: 1, min: expect.any(Number)}});
+    }
+
+    // A file is one value, with and without deep merge.
+    for (const {generateOwner} of [functions, shallow.functions]) {
+      const photo = new Blob(["a"]);
+      const helpers: string[] = [];
+      const owner = generateOwner!((nested: object) => {
+        helpers.push(...Object.keys(nested));
+        return {photo};
+      });
+      expect(owner.photo).toBe(photo);
+      expect(generateOwner!().photo).toBeInstanceOf(Blob);
+      expect(helpers).toContain("generateHome");
+      expect(helpers).not.toContain("generatePhoto");
     }
   }, 30_000);
 

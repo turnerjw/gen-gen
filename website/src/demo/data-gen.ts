@@ -27,7 +27,7 @@ type __GenGenPlainObject<T> = T extends object
     ? never
     : T extends (...args: any[]) => any
       ? never
-      : T extends Date
+      : T extends Date | ReadonlyMap<any, any> | ReadonlySet<any>
         ? never
         : T
   : never;
@@ -109,7 +109,13 @@ type GenGenDeepPartial<T extends object> = Partial<T> | __GenGenMerge<T>;
 type GenGenOverrides<T extends object> = GenGenDeepPartial<T> | ((helpers: GenGenHelpers<T>) => GenGenDeepPartial<T>);
 
 function __genGenIsMergeable(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  // Only plain objects merge. `Object.prototype`, in any realm, is the prototype that has none itself.
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === null || (Object.getPrototypeOf(prototype) === null && !(Symbol.toStringTag in value));
 }
 
 function __genGenMergeDeep<T>(base: T, overrides: Partial<T> | undefined): T {
@@ -117,7 +123,7 @@ function __genGenMergeDeep<T>(base: T, overrides: Partial<T> | undefined): T {
     return base;
   }
 
-  if (!__genGenIsMergeable(base) || !__genGenIsMergeable(overrides)) {
+  if (!__genGenIsMergeable(base) || typeof overrides !== "object" || Array.isArray(overrides) || overrides instanceof Date) {
     return overrides as T;
   }
 

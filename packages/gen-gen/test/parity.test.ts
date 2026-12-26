@@ -8,6 +8,7 @@ import {generateDataFile as published} from "gen-gen-published";
 
 import {generateDataFile} from "../src/generator";
 import {createWatchGenerator} from "../src/watch-generator";
+import {withoutEnds} from "./without-ends";
 
 /**
  * Compares this version with the published 0.2.0 on random input files. Set PARITY_CASES to search
@@ -148,7 +149,7 @@ async function outcome(run: typeof generateDataFile, cwd: string) {
 }
 
 /**
- * The one difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
+ * One difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
  * parentheses `actual` has around those casts to the published output, and changes nothing else.
  */
 function withFixedArrays(published: string, actual: string): string {
@@ -195,12 +196,15 @@ describe("parity with published 0.2.0", () => {
       await fs.writeFile(path.join(cwd, "data-gen.ts"), input);
       const expected = await outcome(published as typeof generateDataFile, cwd);
       const actual = await outcome(generateDataFile, cwd);
+      let compared = actual;
       if ("content" in expected && "content" in actual) {
-        const fixed = withFixedArrays(expected.content, actual.content);
+        // The other difference: how types that contain themselves end.
+        compared = {...actual, ...withoutEnds(expected, actual, types)};
+        const fixed = withFixedArrays(expected.content, compared.content);
         if (fixed !== expected.content) expect({seed, errors: syntaxErrors(actual.content)}).toEqual({seed, errors: []});
         expected.content = fixed;
       }
-      expect({seed, ...actual}).toEqual({seed, ...expected});
+      expect({seed, ...compared}).toEqual({seed, ...expected});
       // Watch mode also watches `.d.ts` files and imports it couldn't find.
       const same = "watchedFiles" in actual ? {...actual, watchedFiles: expect.arrayContaining(actual.watchedFiles)} : actual;
       expect({seed, ...(await outcome(watching.generate, cwd))}).toEqual({seed, ...same});

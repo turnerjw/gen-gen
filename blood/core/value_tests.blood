@@ -1,0 +1,145 @@
+namespace gengen.value;
+
+const FUNCTIONS: u64 = 3
+
+priv fn call(to: u64) -> Value { .Call { to, text: "T${to}" } }
+
+/// A value as a function's body can hold it. Bodies are objects with up to two of these.
+priv fn part(code: u64) -> Option<Value> {
+    if code == 0 { return .None }
+    let function = (code - 1) % FUNCTIONS
+    let others = [call(i) for i in 0..FUNCTIONS if i != function]
+    match (code - 1) / FUNCTIONS {
+        0 => .Some(call(function))
+        1 => .Some(.List { item: call(function) })
+        2 => .Some(.Pick { values: others, none: .None })
+        _ => .Some(.Pick { values: others, none: .Some("null") })
+    }
+}
+
+const PARTS: u64 = 1 + 4 * FUNCTIONS
+
+priv fn body(first: u64, second: u64) -> Value {
+    let fields: Vec<Field> = []
+    if part(first) is .Some(value) { fields.push(Field { key: "a", value }) }
+    if part(second) is .Some(value) { fields.push(Field { key: "b", value }) }
+    .Object { fields }
+}
+
+/// The calls a value can make, and whether each is made inside a `Nested`.
+priv fn made(v: Value, nested: bool, mut out: Vec<(u64, bool)>) {
+    match v {
+        .Code { .. } | .Endless { .. } => {}
+        .Call { to, .. } => out.push((to, nested))
+        .Object { fields } => { for f in fields { made(f.value, nested, mut out) } }
+        .List { item } => made(item, nested, mut out)
+        .Maybe { value, .. } => made(value, nested, mut out)
+        .Pick { values, .. } => { for m in values { made(m, nested, mut out) } }
+        .Nested { value, end } => made(if nested { end } else { value }, true, mut out)
+    }
+}
+
+/// Whether every function returns, and holds `{} as T` for something endless only if its type has no
+/// finite value.
+pub fn all_end(values: [Value]) -> bool {
+    let heights = shortest_heights(values)
+    for i in 0..values.len() {
+        if has_endless(values[i]) && heights[i] != NEVER { return false }
+    }
+    // A function that is done, in or out of a `Nested`, makes only calls to others that are done.
+    let done = Vec.filled<bool>(2 * values.len(), false)
+    for _round in 0..done.len() {
+        for i in 0..values.len() {
+            for nested in [false, true] {
+                let calls: Vec<(u64, bool)> = []
+                made(values[i], nested, mut calls)
+                done[place(i, nested)] = calls.all { c => done[place(c.0, c.1)] }
+            }
+        }
+    }
+    done.all { d => d }
+}
+
+priv fn has_endless(v: Value) -> bool {
+    match v {
+        .Endless { .. } => true
+        .Code { .. } | .Call { .. } => false
+        .Object { fields } => fields.any { f => has_endless(f.value) }
+        .List { item } => has_endless(item)
+        .Maybe { value, .. } => has_endless(value)
+        .Pick { values, .. } => values.any { m => has_endless(m) }
+        .Nested { value, end } => has_endless(value) || has_endless(end)
+    }
+}
+
+/// A function that is running, in a set of functions that call each other.
+@derive(Copy, Eq, Hash)
+priv struct Running {
+    /// One bit for each caller and callee, in and out of a `Nested`.
+    priv calls: u64
+    priv at: u64
+    /// How many calls deep it is.
+    priv depth: u64
+}
+
+/// A function in or out of a `Nested`.
+const PLACES: u64 = 2 * FUNCTIONS
+
+priv fn place(function: u64, nested: bool) -> u64 { 2 * function + (if nested { 1 } else { 0 }) }
+
+priv fn call_bits(values: [Value]) -> u64 {
+    let bits: u64 = 0
+    for i in 0..values.len() {
+        for nested in [false, true] {
+            let calls: Vec<(u64, bool)> = []
+            made(values[i], nested, mut calls)
+            for (to, inside) in calls { bits = bits | (1u64 << (place(i, nested) * PLACES + place(to, inside))) }
+        }
+    }
+    bits
+}
+
+/// Every set of functions with bodies made of `part`s, and every way for them to call each other.
+@derive(Copy)
+priv struct Calls { priv finished: bool }
+
+impl verify.Model<Running, u64> for Calls {
+    fn init(m: Self, mut out: Vec<Running>) {
+        let bodies: Vec<Value> = []
+        for first in 0..PARTS { for second in first..PARTS { bodies.push(body(first, second)) } }
+        let seen: Set<u64> = Set.new()
+        for a in bodies {
+            for b in bodies {
+                for c in bodies {
+                    let values: Vec<Value> = [a.clone(), b.clone(), c.clone()]
+                    let calls = call_bits(if m.finished { finish(move values) } else { values })
+                    if !seen.insert(calls) { continue }
+                    for function in 0..FUNCTIONS { out.push(Running { calls, at: place(function, false), depth: 0 }) }
+                }
+            }
+        }
+    }
+
+    fn actions(_m: Self, r: Running, mut out: Vec<u64>) {
+        for to in 0..PLACES { if (r.calls >> (r.at * PLACES + to)) & 1 == 1 { out.push(to) } }
+    }
+
+    /// Going around a cycle takes at most one call for each place, so more calls than that never end.
+    fn step(_m: Self, r: Running, to: u64) -> Option<Running> {
+        if r.depth > PLACES { return .None }
+        .Some(Running { at: to, depth: r.depth + 1, ..r })
+    }
+
+    fn check(_m: Self, r: Running, mut broken: Vec<verify.FailureId>) {
+        if r.depth > PLACES { broken.push(verify.FailureId.invariant("call", .Custom("endless"))) }
+    }
+}
+
+test "three functions that call each other in any way end" {
+    verify.spec<Calls, Running, u64>(Calls { finished: true }).try_explore(.{ name: "calls" }).verdict.assert_proved()
+}
+
+test "the same check catches functions that don't end" {
+    let found = verify.spec<Calls, Running, u64>(Calls { finished: false }).try_explore(.{ name: "0.2.0" })
+    verify.assert_all_break([verify.breaks("0.2.0", found.verdict, op: .Some("call"), kind: .Some(.Custom("endless")))])
+}

@@ -2,10 +2,12 @@ import {afterAll, describe, expect, test} from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import ts from "typescript";
 
 import {generateDataFile as published} from "gen-gen-published";
 
 import {generateDataFile} from "../src/generator";
+import {createWatchGenerator} from "../src/watch-generator";
 
 /**
  * Compares this version with the published 0.2.0 on random input files. Set PARITY_CASES to search
@@ -145,6 +147,36 @@ async function outcome(run: typeof generateDataFile, cwd: string) {
   }
 }
 
+/**
+ * The one difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
+ * parentheses `actual` has around those casts to the published output, and changes nothing else.
+ */
+function withFixedArrays(published: string, actual: string): string {
+  let fixed = "";
+  let open = 0;
+  for (let i = 0; i < published.length; ) {
+    const added = actual[fixed.length];
+    if (added === "(" && fixed.endsWith("() => ") && published.startsWith("{} as ", i)) {
+      open += 1;
+    } else if (added === ")" && published[i] !== ")" && open > 0) {
+      open -= 1;
+    } else {
+      fixed += published[i];
+      i += 1;
+      continue;
+    }
+    fixed += added;
+  }
+  return fixed;
+}
+
+/** Syntax errors in the generated section. The input above it can be broken on purpose. */
+function syntaxErrors(content: string): string[] {
+  const code = content.slice(content.indexOf("export type FakerOverridePaths"));
+  const {diagnostics = []} = ts.transpileModule(code, {reportDiagnostics: true});
+  return diagnostics.map(({messageText, start}) => `${JSON.stringify(messageText)} at ${code.slice(start, (start ?? 0) + 60)}`);
+}
+
 describe("parity with published 0.2.0", () => {
   // Bun links a dependency on our own package name to this workspace, which would compare it with itself.
   test("the reference is the npm build", async () => {
@@ -155,13 +187,23 @@ describe("parity with published 0.2.0", () => {
   test(`${CASES} random input files`, async () => {
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "gen-gen-parity-"));
     dirs.push(cwd);
+    // Lives through every edit, and must still write what a new process would.
+    const watching = createWatchGenerator(undefined, cwd);
     for (let seed = FIRST_SEED; seed < FIRST_SEED + CASES; seed += 1) {
       const {types, input} = inputFiles(seed);
       await fs.writeFile(path.join(cwd, "types.ts"), types);
       await fs.writeFile(path.join(cwd, "data-gen.ts"), input);
       const expected = await outcome(published as typeof generateDataFile, cwd);
       const actual = await outcome(generateDataFile, cwd);
+      if ("content" in expected && "content" in actual) {
+        const fixed = withFixedArrays(expected.content, actual.content);
+        if (fixed !== expected.content) expect({seed, errors: syntaxErrors(actual.content)}).toEqual({seed, errors: []});
+        expected.content = fixed;
+      }
       expect({seed, ...actual}).toEqual({seed, ...expected});
+      // Watch mode also watches `.d.ts` files and imports it couldn't find.
+      const same = "watchedFiles" in actual ? {...actual, watchedFiles: expect.arrayContaining(actual.watchedFiles)} : actual;
+      expect({seed, ...(await outcome(watching.generate, cwd))}).toEqual({seed, ...same});
     }
   }, 600_000);
 });

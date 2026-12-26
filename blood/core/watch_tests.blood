@@ -1,0 +1,198 @@
+namespace gengen.watch;
+
+/// Which scheduler to check. The others are how 0.2.0 scheduled runs, to show that these checks
+/// catch what was wrong with it.
+@derive(Copy, Eq)
+priv enum Scheduler {
+    Core
+    OldCli
+    OldVite
+    /// The core, but every change restarts the timer, as the old CLI did.
+    RestartedTimer
+}
+
+@derive(Copy, Eq, Hash)
+priv enum Timer { Off, Set, Due }
+
+/// The scheduler's phase and the host around it.
+@derive(Copy, Eq, Hash)
+priv struct World {
+    priv phase: Phase
+    priv timer: Timer
+    /// Runs in progress. Stops counting at 2, which already breaks a rule.
+    priv runs: u8
+    priv watching: bool
+    /// Something changed, and no run has started since.
+    priv unseen: bool
+    /// `unseen`, and the host wasn't watching yet.
+    priv missed: bool
+    priv closed: bool
+    /// A timer was set, a run started or watching resumed after closing.
+    priv revived: bool
+}
+
+@derive(Copy, Eq)
+priv enum Act { Start, Change, Tick, Fire, Finish, Close }
+
+@derive(Copy)
+priv struct Watch { priv scheduler: Scheduler }
+
+priv fn old_cli(phase: Phase, event: Event) -> Step {
+    match (phase, event) {
+        (_, .Close) => Step { phase, action: .Stop }
+        (_, .Change) => Step { phase, action: .SetTimer }
+        (.Idle, .Start) | (.Idle, .Timer) => Step { phase: .Running, action: .Run }
+        (_, .Start) | (_, .Timer) => Step { phase: .Stale, action: .Nothing }
+        (.Stale, .Finish) => Step { phase: .Idle, action: .SetTimer }
+        (_, .Finish) => Step { phase: .Idle, action: .Nothing }
+    }
+}
+
+priv fn old_vite(phase: Phase, event: Event) -> Step {
+    match event {
+        .Start | .Change | .Timer => Step { phase: .Running, action: .Run }
+        .Finish => Step { phase: .Idle, action: .Nothing }
+        .Close => Step { phase, action: .Stop }
+    }
+}
+
+priv fn Watch.send(m: Watch, mut w: World, event: Event) {
+    let next = match m.scheduler {
+        .Core => step(w.phase, event)
+        .OldCli => old_cli(w.phase, event)
+        .OldVite => old_vite(w.phase, event)
+        .RestartedTimer => if w.phase == .Waiting && event == .Change { old_cli(w.phase, event) } else { step(w.phase, event) }
+    }
+    w.phase = next.phase
+    match next.action {
+        .Nothing => {}
+        .SetTimer => {
+            w.timer = .Set
+            if w.closed { w.revived = true }
+        }
+        .Run => {
+            w.timer = .Off
+            w.runs = if w.runs == 0 { 1 } else { 2 }
+            w.unseen = false
+            w.missed = false
+            if w.closed { w.revived = true }
+        }
+        .Stop => {
+            w.timer = .Off
+            w.watching = false
+        }
+    }
+}
+
+impl verify.Model<World, Act> for Watch {
+    /// Both hosts begin with a run, and learn what to watch when it ends.
+    fn init(m: Self, mut out: Vec<World>) {
+        let w = World {
+            phase: .Idle, timer: .Off, runs: 0, watching: false, unseen: true, missed: false, closed: false, revived: false,
+        }
+        m.send(mut w, .Start)
+        out.push(w)
+    }
+
+    fn actions(_m: Self, w: World, mut out: Vec<Act>) {
+        out.push(.Start)
+        out.push(.Change)
+        if w.timer == .Set { out.push(.Tick) }
+        if w.timer == .Due { out.push(.Fire) }
+        if w.runs > 0 { out.push(.Finish) }
+        if !w.closed { out.push(.Close) }
+    }
+
+    fn step(m: Self, w: World, a: Act) -> Option<World> {
+        let next = w
+        match a {
+            .Start => {
+                next.unseen = true
+                m.send(mut next, .Start)
+            }
+            .Change => {
+                next.unseen = true
+                if next.watching { m.send(mut next, .Change) } else { next.missed = true }
+            }
+            .Tick => { next.timer = .Due }
+            .Fire => {
+                next.timer = .Off
+                m.send(mut next, .Timer)
+            }
+            .Finish => {
+                next.runs -= 1
+                // The host drops the result of a run that ends after closing. Otherwise it starts
+                // watching, then compares each file with what the run read.
+                if next.phase != .Closed {
+                    next.watching = true
+                    if next.closed { next.revived = true }
+                    if next.missed { m.send(mut next, .Change) }
+                    next.missed = false
+                }
+                m.send(mut next, .Finish)
+            }
+            .Close => {
+                next.closed = true
+                m.send(mut next, .Close)
+            }
+        }
+        .Some(next)
+    }
+
+    fn check(_m: Self, w: World, mut broken: Vec<verify.FailureId>) {
+        if w.runs > 1 { broken.push(verify.FailureId.invariant("run", .Custom("overlap"))) }
+        if w.revived { broken.push(verify.FailureId.invariant("close", .Custom("revived"))) }
+    }
+}
+
+@derive(Copy)
+priv enum Claim { Unseen, SeenOrClosed }
+
+/// Time passes, a timer that is due fires, and a run ends.
+@derive(Copy, Eq)
+priv enum Law { Tick, Fire, Finish }
+
+impl verify.Temporal<World, Act, Claim, Law> for Watch {
+    fn holds(_m: Self, c: Claim, w: World) -> bool {
+        match c {
+            .Unseen => w.unseen
+            .SeenOrClosed => !w.unseen || w.closed
+        }
+    }
+    fn law(_m: Self, a: Act) -> Option<Law> {
+        match a {
+            .Tick => .Some(.Tick)
+            .Fire => .Some(.Fire)
+            .Finish => .Some(.Finish)
+            .Start | .Change | .Close => .None
+        }
+    }
+    fn law_bit(_m: Self, law: Law) -> u8 {
+        match law { .Tick => 0, .Fire => 1, .Finish => 2 }
+    }
+    fn properties(_m: Self, mut props: Vec<verify.Property<Claim>>, mut fair: Vec<verify.Fairness<Law>>) {
+        props.push(.LeadsTo { trigger: .Unseen, response: .SeenOrClosed })
+        fair.push(.Weak { law: .Tick })
+        fair.push(.Weak { law: .Fire })
+        fair.push(.Weak { law: .Finish })
+    }
+}
+
+test "runs never overlap, nothing restarts after closing, and a run starts after every change" {
+    let spec = verify.spec<Watch, World, Act>(Watch { scheduler: .Core })
+    let found = spec.try_explore(.{ name: "watch" })
+    found.verdict.assert_proved()
+    spec.try_liveness(found.space, .{ name: "watch" }).assert_proved()
+}
+
+test "the same checks catch how 0.2.0 scheduled runs" {
+    let cli = verify.spec<Watch, World, Act>(Watch { scheduler: .OldCli }).try_explore(.{ name: "old CLI" })
+    let vite = verify.spec<Watch, World, Act>(Watch { scheduler: .OldVite }).try_explore(.{ name: "old Vite plugin" })
+    let restarted = verify.spec<Watch, World, Act>(Watch { scheduler: .RestartedTimer })
+    let endless = restarted.try_liveness(restarted.try_explore(.{ name: "timer" }).space, .{ name: "timer" })
+    verify.assert_all_break([
+        verify.breaks("the CLI after closing", cli.verdict, op: .Some("close"), kind: .Some(.Custom("revived"))),
+        verify.breaks("the Vite plugin during a run", vite.verdict, op: .Some("run"), kind: .Some(.Custom("overlap"))),
+        verify.breaks("the CLI while files keep changing", endless, op: .Some("~>"), kind: .Some(.Liveness)),
+    ])
+}

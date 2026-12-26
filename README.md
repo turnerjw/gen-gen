@@ -65,6 +65,10 @@ export default defineConfig({
 });
 ```
 
+## Kubb plugin
+
+To generate from an OpenAPI spec instead of TypeScript types, use [`@trnr/kubb-plugin-gen-gen`](packages/kubb-plugin/README.md) with [Kubb](https://kubb.dev).
+
 ## Input file shape
 
 The input file should:

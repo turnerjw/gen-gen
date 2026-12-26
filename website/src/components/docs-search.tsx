@@ -192,11 +192,17 @@ export function DocsSearch({open, onOpenChange}: {open: boolean; onOpenChange: (
               </Dialog.Close>
             </div>
 
-            <Command.List className="max-h-[min(400px,60vh)] overflow-y-auto p-2">
-              <Command.Empty className="px-4 py-6 text-center text-sm text-docs-muted">
+            {results.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-docs-muted">
                 {searching ? "No results found." : "Type to search across all documentation."}
-              </Command.Empty>
-
+              </p>
+            ) : null}
+            {/* A listbox must hold options, so it's hidden without any. The input still refers to it. */}
+            <Command.List
+              label="Search results"
+              hidden={results.length === 0}
+              className="max-h-[min(400px,60vh)] overflow-y-auto p-2"
+            >
               {results.map((result) => {
                 const value = `${result.doc.nav.to}${result.hash ? `#${result.hash}` : ""}`;
                 return (

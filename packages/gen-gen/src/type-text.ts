@@ -26,7 +26,8 @@ const IMPORT = /import\("(.*?)"\)/g;
 /**
  * Returns a function that writes types as `sourceFile` can name them. `typeToString` alone names
  * those the file doesn't import by full path, such as `import("/Users/me/project/types").Status`.
- * This writes what an import would say: `import("./types").Status`, or a package's name.
+ * This writes what an import would say: `import("./types").Status`, or a package's name. It also
+ * leaves out the `undefined` that TypeScript adds to a tuple's optional elements.
  */
 export function createTypeText(program: ts.Program, sourceFile: ts.SourceFile): (type: ts.Type) => string {
   const checker = program.getTypeChecker();
@@ -35,7 +36,8 @@ export function createTypeText(program: ts.Program, sourceFile: ts.SourceFile): 
 
   return (type) => {
     const text = checker.typeToString(type, sourceFile, ts.TypeFormatFlags.NoTruncation);
-    if (!text.includes('import("')) {
+    const hasImport = text.includes('import("');
+    if (!hasImport && !text.includes("| undefined")) {
       return text;
     }
     host ??= createSpecifierHost(program as SpecifierProgram, sourceFile as FileWithImports);
@@ -47,8 +49,38 @@ export function createTypeText(program: ts.Program, sourceFile: ts.SourceFile): 
       undefined,
       {trackSymbol: () => false, moduleResolverHost: host},
     );
-    return node ? keepIndex(printer.printNode(ts.EmitHint.Unspecified, node, sourceFile), text, host) : text;
+    const written = node && withoutMissing(node);
+    return written && (hasImport || written !== node)
+      ? keepIndex(printer.printNode(ts.EmitHint.Unspecified, written, sourceFile), text, host)
+      : text;
   };
+}
+
+/**
+ * Writes `[(number | undefined)?]` as `[number?]`. Under `exactOptionalPropertyTypes` they differ, and
+ * a value that is cast to the first doesn't fit the second.
+ */
+function withoutMissing(type: ts.TypeNode): ts.TypeNode {
+  const present = (element: ts.TypeNode): ts.TypeNode => {
+    const union = ts.isParenthesizedTypeNode(element) ? element.type : element;
+    if (!ts.isUnionTypeNode(union)) {
+      return element;
+    }
+    const members = union.types.filter((member) => member.kind !== ts.SyntaxKind.UndefinedKeyword);
+    return members.length === 1 ? members[0]! : ts.factory.updateUnionTypeNode(union, ts.factory.createNodeArray(members));
+  };
+  const visit = (node: ts.Node): ts.Node => {
+    const visited = ts.visitEachChild(node, visit, undefined);
+    if (ts.isOptionalTypeNode(visited)) {
+      return ts.factory.updateOptionalTypeNode(visited, present(visited.type));
+    }
+    if (ts.isNamedTupleMember(visited) && visited.questionToken) {
+      const {dotDotDotToken, name, questionToken} = visited;
+      return ts.factory.updateNamedTupleMember(visited, dotDotDotToken, name, questionToken, present(visited.type));
+    }
+    return visited;
+  };
+  return visit(type) as ts.TypeNode;
 }
 
 function createSpecifierHost(program: SpecifierProgram, sourceFile: FileWithImports): SpecifierProgram {

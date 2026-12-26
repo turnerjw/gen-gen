@@ -286,7 +286,8 @@ priv struct Place {
     /// In a function below a choice. TypeScript may expect the type of another choice here, so it
     /// doesn't see that `[a, b]` is a tuple.
     lost: bool = false
-    /// In a tuple, `Map` or `Set` that is lost, whose literals need `as const` to keep their types.
+    /// Whether literals that are lost need `as const` to keep their types: those in a tuple, `Map` or
+    /// `Set`, or in a choice that has one.
     exact: bool = false
 }
 
@@ -316,10 +317,28 @@ priv fn code(v: Value, names: [str], at: Place) -> str {
             if kind != .Array { inside.exact = inside.lost }
             wrapped(kind, "Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, ${arrow(item, names, inside)})")
         }
-        .Empty { kind } => if kind == .Array { if at.picked { "Array.from([])" } else { "[]" } } else { wrapped(kind, "") }
+        .Empty { kind } => match kind {
+            .Array => if at.picked { "Array.from([])" } else { "[]" }
+            // Without a type to expect, TypeScript takes `new Set()` for a `Set<unknown>`.
+            .Map => if at.lost { "new Map<never, never>()" } else { "new Map()" }
+            .Set => if at.lost { "new Set<never>()" } else { "new Set()" }
+        }
         .Maybe { value, none } => "faker.datatype.boolean() ? ${code(value, names, at)} : ${none}"
-        .Pick { values, .. } => pick([code(m, names, Place { picked: true, ..at }) for m in values])
+        .Pick { values, .. } => {
+            let inside = Place { picked: true, exact: at.exact || values.any({ v => v.is_collection() }), ..at }
+            pick([code(m, names, inside) for m in values])
+        }
         .Nested { value, end } => "__genGenNested(${arrow(value, names, at.below())}, ${arrow(end, names, at.below())})"
+    }
+}
+
+/// Whether the value is a tuple, a `Map` or a `Set`.
+priv fn Value.is_collection(v: Value) -> bool {
+    match v {
+        .Tuple { .. } => true
+        .List { kind, .. } => kind != .Array
+        .Empty { kind } => kind != .Array
+        _ => false
     }
 }
 

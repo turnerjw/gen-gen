@@ -4,7 +4,7 @@
 
 Generate tuples, Maps and Sets that compile and work:
 
-- `[number, string]` was read as an array of its first element. It now gets one value per element, in order. Optional elements always have a value, unless `optionalProperties` is `"omit"`.
+- `[number, string]` was read as an array of its first element. It now gets one value per element, in order. Optional elements always have a value, unless `optionalProperties` is `"omit"`. In casts, `FakerOverrides` keys and `typeText`, such a type is now `[string, number?]` instead of `[string, (number | undefined)?]`.
 - `Map`, `Set`, `ReadonlyMap` and `ReadonlySet` were written as object literals with their methods. They are now real ones with one to three entries, and what is inside follows `FakerOverrides` and `FakerStrategy` as in arrays.
 - TypeScript's internal names, such as `"__@iterator@42"`, no longer show up in generated code, `FakerOverridePaths` or warnings. Their numbers changed with the project, so `--check` could fail for no reason. Types with a member such as `[Symbol.iterator]`, and built-in ones that hold such a type, are now `{} as T`: `Promise`, `RegExp`, `Uint8Array` and `URL`, for example. Members named by your own symbols and `#private` ones are left out.
 

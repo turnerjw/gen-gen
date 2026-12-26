@@ -132,6 +132,17 @@ export interface Doc {
     expect(typeErrors([omitted.file], {exactOptionalPropertyTypes: true})).toEqual([]);
   });
 
+  test("are cast to a type that exactOptionalPropertyTypes accepts", async () => {
+    const {code, file} = await build(
+      `export enum Level { Low, High }
+export interface Doc { either: Level | [("b" | 2)?, string?]; named: Level | [size?: number, unit?: () => string]; own: Level | [(number | undefined)?] }`,
+      "Doc",
+    );
+    expect(code).toContain('as import("./types").Level | [size?: number, unit?: (() => string)],');
+    expect(typeErrors([file])).toEqual([]);
+    expect(typeErrors([file], {exactOptionalPropertyTypes: true})).toEqual([]);
+  });
+
   test("give helpers and overrides for the first object in them", async () => {
     const {code, file, functions} = await build(
       "export interface Order { total: number; note: string }\nexport interface Doc { entry: [string, Order]; name: string }",
@@ -406,6 +417,18 @@ export interface Doc {
       const [child] = doc.inline.children.values();
       expect(child).toEqual({name: expect.any(String), children: new Map(), peers: new Set(), pair: [null, expect.any(String)]});
     }
+    expect(typeErrors([file])).toEqual([]);
+  });
+
+  test("keep their types below a choice", async () => {
+    const {file, functions} = await build(
+      `export interface Tree { value: 1 | Set<Date> | Branch }
+export type Branch = Tree | [Set<Branch>, Map<Tree, Branch>];
+export interface Step { kind: 1; steps: Step[] }
+export interface Path { path?: [...Path[], number, "a"] | Step[] }`,
+      "Tree, Path",
+    );
+    times(() => [functions.generateTree!(), functions.generatePath!()]);
     expect(typeErrors([file])).toEqual([]);
   });
 

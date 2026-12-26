@@ -60,7 +60,7 @@ const user = generateUser({ role: "admin", email: "test@example.com" });
 const draft = generateCheckoutDraft({ shipping: { address: { city: "Portland" } } });
 ```
 
-Pass a whole value for arrays, dates and functions, for objects that can be `null` or `undefined`, and for a union's variant. TypeScript reports a partial one, because the merge can't fill in the rest. Build it with that type's generator: `{ address: generateAddress({ city: "Portland" }) }`.
+Pass a whole value for arrays, functions and instances such as a date, a `Map` or a class instance, for objects that can be `null` or `undefined`, and for a union's variant. TypeScript reports a partial one, because the merge can't fill in the rest. Build it with that type's generator: `{ address: generateAddress({ city: "Portland" }) }`.
 
 **Callback helpers** for nested objects and array items. There is one helper per property that holds an object, and each takes a callback of its own:
 ```ts

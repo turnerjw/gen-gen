@@ -168,6 +168,9 @@ const COMPILED_BEFORE = [
   `generateEverything({ handler: (event) => { event.trim(); }, date: new Date(), map: new Map(), set: new Set(["a"]) })`,
   `generateEverything({ bytes: new Uint8Array(), promise: Promise.resolve("a"), pattern: /a/, error: new Error("a") })`,
   `generateEverything({ url: new URL("a:b"), blob: new Blob(), element, secret, hidden })`,
+  // Generated as objects with the fields of these types, so they have helpers.
+  `generateEverything(({ generateUrl, generateBlob }) => ({ url: generateUrl({ href: "a:b" }), blob: generateBlob({ size: 1 }) }))`,
+  `generateEverything(({ generateError, generateSecret }) => ({ error: generateError({ message: "a" }), secret: generateSecret({ a: 1 }) }))`,
 ];
 
 /** Wrong names, wrong types, and partial values where the merge has nothing to fill the rest from. */
@@ -256,6 +259,10 @@ const WRONG = [
   `generateEverything({ element: { id: "a" } })`,
   `generateEverything({ secret: { a: 1 } })`,
   `generateEverything({ hidden: { a: 1 } })`,
+  // Values that no helper can start from.
+  `generateEverything(({ generateDate }) => ({}))`,
+  `generateEverything(({ generateMap }) => ({}))`,
+  `generateEverything(({ generateSet }) => ({}))`,
 ];
 
 const MODES = {

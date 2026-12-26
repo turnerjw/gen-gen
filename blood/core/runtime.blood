@@ -1,13 +1,16 @@
 /// The TypeScript every generated file starts with: the types and functions behind overrides.
 namespace gengen.runtime;
 
+/// `__GenGenPlainObject` leaves out the types whose generated value is a real instance, which has no
+/// nested helper. Other instance types keep theirs: an `Error`, a `File` or a class is generated as a
+/// plain object with its fields. That object takes no partial override: see `__GenGenMergeable`.
 const TYPES: [str; 35] = [
     "type __GenGenPlainObject<T> = T extends object\n",
     "  ? T extends readonly unknown[]\n",
     "    ? never\n",
     "    : T extends (...args: any[]) => any\n",
     "      ? never\n",
-    "      : T extends Date\n",
+    "      : T extends Date | ReadonlyMap<any, any> | ReadonlySet<any>\n",
     "        ? never\n",
     "        : T\n",
     "  : never;\n",
@@ -115,9 +118,24 @@ const DEEP_OVERRIDES: [str; 51] = [
     "\n",
 ]
 
-const CODE: [str; 61] = [
+/// `__genGenIsMergeable` tells plain objects by their prototype, as only instances have one with a
+/// prototype of its own. Comparing with `Object.prototype` would miss objects from another realm, and
+/// tests run in one of their own in Jest and Vitest. An object without a prototype is plain, but one
+/// with a tag, such as `Math` or `JSON`, isn't: it has no fields to copy.
+///
+/// An instance as the whole override gives its fields, as in a shallow merge. It may lack some, so
+/// returning the instance itself could leave the value incomplete.
+///
+/// Keep comments inside the functions: the Kubb plugin takes out `__genGenMergeDeep` when it is unused.
+const CODE: [str; 67] = [
     "function __genGenIsMergeable(value: unknown): value is Record<string, unknown> {\n",
-    "  return !!value && typeof value === \"object\" && !Array.isArray(value) && !(value instanceof Date);\n",
+    "  if (typeof value !== \"object\" || value === null) {\n",
+    "    return false;\n",
+    "  }\n",
+    "\n",
+    "  // Only plain objects merge. `Object.prototype`, in any realm, is the prototype that has none itself.\n",
+    "  const prototype: unknown = Object.getPrototypeOf(value);\n",
+    "  return prototype === null || (Object.getPrototypeOf(prototype) === null && !(Symbol.toStringTag in value));\n",
     "}\n",
     "\n",
     "function __genGenMergeDeep<T>(base: T, overrides: Partial<T> | undefined): T {\n",
@@ -125,7 +143,7 @@ const CODE: [str; 61] = [
     "    return base;\n",
     "  }\n",
     "\n",
-    "  if (!__genGenIsMergeable(base) || !__genGenIsMergeable(overrides)) {\n",
+    "  if (!__genGenIsMergeable(base) || typeof overrides !== \"object\" || Array.isArray(overrides) || overrides instanceof Date) {\n",
     "    return overrides as T;\n",
     "  }\n",
     "\n",

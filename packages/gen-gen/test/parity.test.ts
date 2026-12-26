@@ -203,6 +203,22 @@ function withDeepOverrideTypes(published: string, actual: string): string {
   return typed;
 }
 
+/**
+ * A fourth difference: 0.2.0 merged instances like plain objects, and gave them nested helpers. Puts
+ * the new rule for what merges into the published output, in the three places that decide it.
+ */
+function withWholeInstances(published: string, actual: string): string {
+  const rule = (code: string): string =>
+    code.slice(code.indexOf("function __genGenIsMergeable("), code.indexOf("function __genGenMergeDeep<"));
+  return published
+    .replace("      : T extends Date\n", "      : T extends Date | ReadonlyMap<any, any> | ReadonlySet<any>\n")
+    .replace(rule(published), () => rule(actual))
+    .replace(
+      "if (!__genGenIsMergeable(base) || !__genGenIsMergeable(overrides)) {",
+      'if (!__genGenIsMergeable(base) || typeof overrides !== "object" || Array.isArray(overrides) || overrides instanceof Date) {',
+    );
+}
+
 const javascript = (code: string): string =>
   ts.transpile(code.slice(code.indexOf("export type FakerOverridePaths")), {target: ts.ScriptTarget.ESNext, removeComments: true});
 
@@ -235,7 +251,7 @@ describe("parity with published 0.2.0", () => {
       if ("content" in expected && "content" in actual) {
         // The other difference: how types that contain themselves end.
         compared = {...actual, ...withoutEnds(expected, actual, types)};
-        const typed = withDeepOverrideTypes(expected.content, compared.content);
+        const typed = withWholeInstances(withDeepOverrideTypes(expected.content, compared.content), compared.content);
         const fixed = withFixedArrays(typed, compared.content);
         if (fixed !== typed) expect({seed, errors: syntaxErrors(actual.content)}).toEqual({seed, errors: []});
         expected.content = fixed;

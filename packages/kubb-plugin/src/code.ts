@@ -37,12 +37,8 @@ export function helpersCode(runtime: string, code: string, omitOptional: boolean
   const exported = runtime
     .replace(/^(?=type GenGen|function __genGenCreateHelper)/gm, "export ")
     .replaceAll("__GenGenPartialOf<T[K]>", omitOptional ? "__GenGenPartialOf<Exclude<T[K], null>>" : "__GenGenPartialOf<NonNullable<T[K]>>");
-  // Like a date, a file is one value and not an object to merge overrides into.
-  const base = code.includes("new Blob(")
-    ? exported
-        .replace("T extends Date\n", "T extends Date | Blob\n")
-        .replace("!(value instanceof Date)", "!(value instanceof Date) && !(value instanceof Blob)")
-    : exported;
+  // gen-gen writes a file as an object with its fields, but the plugin as a real `Blob`, which has no helper.
+  const base = code.includes("new Blob(") ? exported.replace("T extends Date |", "T extends Blob | Date |") : exported;
   // The core writes this function even when objects are merged one level deep.
   const used = base.includes("return __genGenMergeDeep(base,")
     ? base

@@ -9,7 +9,7 @@
     "build": "bun run --filter @trnr/gen-gen build",
     "typecheck": "bun run --filter @trnr/gen-gen typecheck",
     "test": "bun run --filter @trnr/gen-gen test",
-    "test:core": "cd blood && blood check && blood lint && blood test",
+    "test:core": "cd blood && blood pkg fetch && blood check && blood lint && blood test",
     "check": "bun run test:core && bun run --filter @trnr/gen-gen typecheck && bun run --filter @trnr/gen-gen test && bun run --filter gen-gen-website typecheck && bun run --filter gen-gen-website build",
     "web:dev": "bun run --filter gen-gen-website dev",
     "web:build": "bun run --filter gen-gen-website build",

@@ -16,9 +16,20 @@ if (!env.BLOOD_CC && fs.existsSync(brewClang)) {
 }
 
 fs.mkdirSync(path.dirname(shipped), {recursive: true});
-execFileSync(
-  "blood",
-  ["build", "gengen_wasm.gen_gen_generate", "--cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z", "-o", shipped],
-  {cwd: path.join(packageDir, "../../blood"), env, stdio: ["ignore", "inherit", "inherit"]},
-);
+const cwd = path.join(packageDir, "../../blood");
+const blood = (args) => execFileSync("blood", args, {cwd, env, stdio: ["ignore", "inherit", "inherit"]});
+
+// A fresh clone doesn't have the packages in `package.lock` yet.
+blood(["pkg", "fetch"]);
+blood([
+  "build",
+  "gengen_wasm.gen_gen_generate",
+  "--cdylib",
+  "--target",
+  "wasm32-unknown-unknown",
+  "--opt",
+  "z",
+  "-o",
+  shipped,
+]);
 fs.copyFileSync(shipped, path.join(packageDir, "src/core.wasm"));

@@ -26,6 +26,9 @@ type Variant<I extends number> = I extends number
   : never;
 export type Wide = Variant<Count<100>>;
 export interface Tree { label: string; info: Point; next: Tree; parent: Tree | null; children: Tree[] }
+export interface Category { name: string; at: Point; parent: Category | null; children: Category[]; owner: Person }
+export interface Person { name: string; home: { at: Point; label: string }; team: Team }
+export interface Team { name: string; at: Point; lead: Person | null; members: Person[]; top?: Category }
 export type Expr = { op: "value"; value: number; at: Point } | { op: "add"; left: Expr; right: Expr; at: Point };
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export interface Growing<T> { value: T; label: string; next: Growing<Growing<T>> }
@@ -45,6 +48,7 @@ export interface Everything {
   /** @gen-gen-ignore */ overlap: Overlap;
   /** @gen-gen-ignore */ wide: Wide;
   tree: Tree;
+  category: Category;
   expr: Expr;
   /** @gen-gen-ignore */ json: Json;
   /** @gen-gen-ignore */ growing: Growing<string>;
@@ -91,7 +95,7 @@ const HEADER = `import type { Everything, Hidden, Loose, Point, Profile, Secret,
 import { Color, Level } from "./types";
 `;
 // Generated files write `undefined` for optional properties, which exactOptionalPropertyTypes rejects.
-const INPUT = (deepMerge: boolean) => `import type { Everything, Profile } from "./types";
+const INPUT = (deepMerge: boolean) => `import type { Category, Everything, Person, Profile, Team, Tree } from "./types";
 import { type Page, Color, Level } from "./types";
 type ConcreteGenerics = [Page<Profile>];
 const GenGenConfig = { deepMerge: ${deepMerge}, optionalProperties: "omit" } as const;
@@ -101,7 +105,7 @@ const GenGenConfig = { deepMerge: ${deepMerge}, optionalProperties: "omit" } as 
  */
 `;
 
-const USAGE_HEADER = `${HEADER}import { generateEverything, generateProfile, generateProfilePage } from "./data-gen";
+const USAGE_HEADER = `${HEADER}import { generateCategory, generateEverything, generatePerson, generateProfile, generateProfilePage, generateTree } from "./data-gen";
 declare const settings: Settings, profile: Profile, point: Point, shape: Shape, loose: Loose, secret: Secret, hidden: Hidden, tree: Tree;
 declare const everything: Everything, partial: Partial<Everything>, partialProfile: Partial<Profile>;
 declare const foo: { foo: number }, five: number, words: string[], run: () => number, day: Date, element: HTMLElement;
@@ -119,6 +123,12 @@ const WORKS = [
   `generateEverything({ expr: { at: { x: 1 } } })`,
   `generateEverything({ wide: { at: { x: 1 }, field7: "a" } })`,
   `generateEverything({ tree: { info: { x: 1 }, next: { next: { info: { y: 2 } } } } })`,
+  `generateEverything({ category: { at: { x: 1 }, owner: { team: { at: { y: 1 } } } } })`,
+  `generateCategory({ owner: { home: { label: "a" }, team: { name: "b", at: { x: 1 } } } })`,
+  `generateCategory({ parent: generateCategory({ at: { x: 1 } }), children: [generateCategory({ owner: { name: "a" } })] })`,
+  `generateCategory(({ generateOwner }) => ({ owner: generateOwner(({ generateTeam }) => ({ team: generateTeam({ at: { x: 1 } }) })) }))`,
+  `generatePerson({ team: { at: { x: 1 } } })`,
+  `generateTree({ next: { next: { info: { x: 1 } } } })`,
   `generateEverything({ growing: { next: { next: { next: { label: "deep" } } } } })`,
   `generateEverything({ tagged: { a: "a" }, frozen: { a: "a" }, pair: { left: { x: 1 } } })`,
   `generateEverything({ ids: { first: "a" as Everything["id"] }, paint: { color: Color.Red } })`,
@@ -201,6 +211,13 @@ const WRONG = [
   `generateEverything({ tree: { next: { next: { info: { x: "1" } } } } })`,
   `generateEverything({ tree: { next: { next: { inf: {} } } } })`,
   `generateEverything({ tree: { parent: { label: "a" } } })`,
+  `generateEverything({ category: { owner: { team: { at: { z: 1 } } } } })`,
+  `generateCategory({ parent: { name: "a" } })`,
+  `generateCategory({ children: [{ name: "a" }] })`,
+  `generateCategory({ owner: { team: { lead: { name: "a" } } } })`,
+  `generateCategory({ owner: { team: { top: { name: "a" } } } })`,
+  `generateCategory({ owner: { team: { name: 1 } } })`,
+  `generatePerson({ team: { mebers: [] } })`,
   `generateEverything({ growing: { next: { next: { label: 1 } } } })`,
   `generateEverything({ id: "a" })`,
   `generateEverything({ id: { length: 1 } })`,
@@ -355,16 +372,26 @@ describe("the types of overrides", () => {
 });
 
 test("overrides that type-check give whole values", async () => {
-  const {generateEverything} = await import(pathToFileURL(path.join(dirOf("deep"), "data-gen.ts")).href);
+  const {generateCategory, generateEverything} = await import(pathToFileURL(path.join(dirOf("deep"), "data-gen.ts")).href);
+  const string = expect.any(String);
+  const number = expect.any(Number);
   for (let run = 0; run < 200; run += 1) {
     const {profile, shape, pair} = generateEverything({
       profile: {settings: {theme: "dark"}},
       shape: {id: "a", at: {x: 1}},
       pair: {left: {x: 1}},
     });
-    expect(profile).toEqual({name: expect.any(String), settings: {theme: "dark", locale: expect.any(String)}});
-    expect(shape).toMatchObject({id: "a", at: {x: 1, y: expect.any(Number)}});
-    expect(shape[shape.kind === "circle" ? "radius" : "side"]).toEqual(expect.any(Number));
-    expect(pair).toEqual({left: {x: 1, y: expect.any(Number)}, right: {x: expect.any(Number), y: expect.any(Number)}});
+    expect(profile).toEqual({name: string, settings: {theme: "dark", locale: string}});
+    expect(shape).toMatchObject({id: "a", at: {x: 1, y: number}});
+    expect(shape[shape.kind === "circle" ? "radius" : "side"]).toEqual(number);
+    expect(pair).toEqual({left: {x: 1, y: number}, right: {x: number, y: number}});
+
+    const category = generateCategory({
+      owner: {home: {label: "a"}, team: {at: {x: 1}}},
+      children: [generateCategory({owner: {team: {name: "b"}}})],
+    });
+    const team = {name: string, at: {x: 1, y: number}, members: expect.any(Array)};
+    expect(category.owner).toMatchObject({name: string, home: {label: "a", at: {x: number, y: number}}, team});
+    expect(category.children[0].owner.team).toMatchObject({...team, name: "b", at: {x: number, y: number}});
   }
-});
+}, 30_000);

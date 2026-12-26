@@ -186,6 +186,17 @@ To pin a value, override it:
 const example = generateApiResponse({ status: "error" });
 ```
 
+### Types that contain themselves
+
+A type that contains itself, directly or through other types, has one level of children. After that, lists are empty, values that can be `null` or `undefined` are, and unions pick a member that doesn't lead back. For more levels, build them with overrides:
+
+```ts
+// interface Category { name: string; children: Category[] }
+const category = generateCategory({
+  children: [generateCategory({ name: "Shoes" })],
+});
+```
+
 ## CLI
 
 ```bash
@@ -389,6 +400,7 @@ export type Account = {
 - **Mixed unions** (`string | number | { ... }`) -- samples across all concrete members
 - **Enums** -- generated from declared member values, cast to enum type
 - **Branded/opaque primitives** (`string & { __brand: "X" }`) -- faker primitive value cast to alias type
+- **Types that contain themselves** (`interface Node { children: Node[] }`) -- one level of children, then `[]`, `null` or `undefined`. A type without a finite value (`interface A { a: A }`) ends in `{} as A`
 
 The generated code names an enum or branded type that `data-gen.ts` doesn't import as `import("./types").Status`. For the short name, import it without `type`: `import { Status } from "./types"`.
 
@@ -413,6 +425,10 @@ A key in `FakerOverrides` didn't match any property. Check for typos or renamed 
 ### `Ignored FakerOverrides: expected an object literal`
 
 `FakerOverrides` must be an inline object literal. It can't be a reference to another variable.
+
+### `Maximum call stack size exceeded` from a generated function
+
+gen-gen 0.2.0 and older wrote functions that never returned for types that contain themselves. Update gen-gen and run it again. If it still happens, look for an override that calls the generator it belongs to.
 
 ### Debug workflow
 

@@ -87,12 +87,12 @@ type __GenGenEvery<T, K extends PropertyKey> = (
   ? V
   : never;
 
-type __GenGenNested<T> = [T] extends [__GenGenMergeable<T>] ? __GenGenMerge<T> : never;
+type __GenGenPartialOf<T> = [T] extends [__GenGenMergeable<T>] ? __GenGenMerge<T> : never;
 
-type __GenGenFields<T> = { [K in keyof T]?: T[K] | __GenGenNested<T[K]> };
+type __GenGenFields<T> = { [K in keyof T]?: T[K] | __GenGenPartialOf<T[K]> };
 
 type __GenGenShared<T> = {
-  [K in __GenGenKeys<T>]?: [never] | __GenGenEvery<T, K> | (K extends keyof T ? __GenGenNested<T[K]> : never);
+  [K in __GenGenKeys<T>]?: [never] | __GenGenEvery<T, K> | (K extends keyof T ? __GenGenPartialOf<T[K]> : never);
 };
 
 type __GenGenMerge<T> = [__GenGenVariants<T>] extends [never]

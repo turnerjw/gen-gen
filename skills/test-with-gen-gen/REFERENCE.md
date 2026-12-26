@@ -104,6 +104,10 @@ type ConcreteGenerics = [APIResponse<User>, APIResponse<Order>];
 
 Generates `generateUserAPIResponse()`, `generateOrderAPIResponse()`.
 
+## Types that contain themselves
+
+`interface Category { name: string; children: Category[] }` gets one level of children. Below that, lists are empty and nullable or optional values are `null` or `undefined`. For more levels, nest the calls: `generateCategory({ children: [generateCategory()] })`.
+
 ## Ignoring types or properties
 
 ```ts

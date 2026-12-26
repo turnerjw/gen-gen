@@ -50,7 +50,7 @@ const SHALLOW_OVERRIDES: [str; 2] = [
 ///   types with one of JavaScript's own symbols or a method that marks an instance, `Error`, and,
 ///   through `Readonly`, types with private members or call signatures. A class with only public
 ///   members looks like any object.
-/// - `__GenGenNested` needs every member of a union to be a plain object. Where the value may be
+/// - `__GenGenPartialOf` needs every member of a union to be a plain object. Where the value may be
 ///   `null`, missing or a string, there may be nothing to merge into.
 /// - `__GenGenShared` covers unions, where any variant may have been generated. Only properties that
 ///   all variants have can be set alone, to a value that suits each of them. It works one property at
@@ -92,12 +92,12 @@ const DEEP_OVERRIDES: [str; 51] = [
     "  ? V\n",
     "  : never;\n",
     "\n",
-    "type __GenGenNested<T> = [T] extends [__GenGenMergeable<T>] ? __GenGenMerge<T> : never;\n",
+    "type __GenGenPartialOf<T> = [T] extends [__GenGenMergeable<T>] ? __GenGenMerge<T> : never;\n",
     "\n",
-    "type __GenGenFields<T> = { [K in keyof T]?: T[K] | __GenGenNested<T[K]> };\n",
+    "type __GenGenFields<T> = { [K in keyof T]?: T[K] | __GenGenPartialOf<T[K]> };\n",
     "\n",
     "type __GenGenShared<T> = {\n",
-    "  [K in __GenGenKeys<T>]?: [never] | __GenGenEvery<T, K> | (K extends keyof T ? __GenGenNested<T[K]> : never);\n",
+    "  [K in __GenGenKeys<T>]?: [never] | __GenGenEvery<T, K> | (K extends keyof T ? __GenGenPartialOf<T[K]> : never);\n",
     "};\n",
     "\n",
     "type __GenGenMerge<T> = [__GenGenVariants<T>] extends [never]\n",

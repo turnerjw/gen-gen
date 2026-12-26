@@ -106,3 +106,30 @@ const example = generateUnionExample({ status: "error" });
 ```
 
 When the field is an object union, deep merge adds your override to whichever variant was picked, and that variant's own fields stay. If a test compares the whole object, build that field by hand and add it to the result: `{ ...generateEvent(), payload }`.
+
+## Types that contain themselves
+
+A type can contain itself, directly or through other types. Its values have one level of children and then stop:
+
+```ts
+// Given: interface Category { name: string; parent: Category | null; children: Category[] }
+const category = generateCategory();
+// category.children has one to three categories
+// category.children[0].children is []
+// category.children[0].parent is null
+```
+
+At the last level, lists are empty and values that can be `null` or `undefined` are. A union picks a member that doesn't lead back to the same type. This includes unions such as `Text | Link | null`, which are never `null` elsewhere.
+
+For more levels, build them with overrides:
+
+```ts
+const category = generateCategory({
+  children: [generateCategory({ name: "Shoes" })],
+});
+// category.children[0].children has categories too
+```
+
+An interface that always needs another one of itself, such as `interface Loop { next: Loop }`, has no finite value. gen-gen writes `{} as Loop` at the last level.
+
+An override is your own code, so gen-gen can't stop one that calls the generator it belongs to.

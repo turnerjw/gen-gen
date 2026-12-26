@@ -36,7 +36,7 @@ export function helpersCode(runtime: string, code: string, omitOptional: boolean
   // The plugin gives objects a value even where they may be null or missing, so overrides can merge into them.
   const exported = runtime
     .replace(/^(?=type GenGen|function __genGenCreateHelper)/gm, "export ")
-    .replaceAll("__GenGenNested<T[K]>", omitOptional ? "__GenGenNested<Exclude<T[K], null>>" : "__GenGenNested<NonNullable<T[K]>>");
+    .replaceAll("__GenGenPartialOf<T[K]>", omitOptional ? "__GenGenPartialOf<Exclude<T[K], null>>" : "__GenGenPartialOf<NonNullable<T[K]>>");
   // Like a date, a file is one value and not an object to merge overrides into.
   const base = code.includes("new Blob(")
     ? exported

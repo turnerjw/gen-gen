@@ -19,7 +19,7 @@ const inOslo = generateUser(({ generateAddress, generateTagsItems }) => ({
 npm install -D kubb @kubb/plugin-ts @trnr/kubb-plugin-gen-gen @faker-js/faker
 ```
 
-It needs Kubb 5.43 or later and `@kubb/plugin-ts`, whose types the functions return.
+It needs Kubb 5.43 or later, which needs Node.js 22.22 or later. `@kubb/plugin-ts` writes the types that the functions return.
 
 ## Configure
 
@@ -107,6 +107,6 @@ It doesn't guarantee `not`, `if`/`then`/`else`, `contains`, `dependentRequired` 
 
 ## Coming from `@kubb/plugin-faker`
 
-- `createUser(data)` becomes `generateUser(overrides)`. To keep the old function names, pass `resolver: { name: (name) => … }`.
+- `createUser(data)` becomes `generateUser(overrides)`. To keep the old function names, import `casing` from `kubb/kit` and pass `resolver: { name: (name) => casing.camel(name, { prefix: "create" }) }`. Kubb passes names such as `getUser Status 200`, which aren't valid in code without it.
 - Use `fakerOverrides` or `fakerStrategy` instead of `printer`, `dateParser` and `regexGenerator`.
 - `@kubb/plugin-msw` with `parser: "faker"` looks for `@kubb/plugin-faker` by name, so it can't use these functions. Pass them to its handlers yourself.

@@ -8,18 +8,26 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Each run on main gets its own group, so none is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   quality:
     name: Quality Gates
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -50,7 +58,7 @@ jobs:
 
       - name: Checkout
         if: github.head_ref != 'changeset-release/main'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -58,7 +66,7 @@ jobs:
         if: github.head_ref != 'changeset-release/main'
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         if: github.head_ref != 'changeset-release/main'

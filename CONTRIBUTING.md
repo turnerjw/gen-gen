@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Bun** (latest) -- runtime, package manager, and test runner
+- **Bun** (the version in `.bun-version`, which CI uses) -- runtime, package manager, and test runner
 - **Node.js** >= 18 -- required by some tooling (Changesets, TypeScript CLI)
 - **Blood** 0.0.23 -- compiles the generator core. Install it from the [Blood repository](https://github.com/anomalyco/blood#get-started)
 - **Clang and `wasm-ld`** -- link the core to WebAssembly. On macOS, run `brew install llvm lld`. On Debian or Ubuntu, run `apt install clang lld`

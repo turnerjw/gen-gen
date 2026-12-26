@@ -69,7 +69,9 @@ TypeScript reads types and Blood writes code. `generate-source.ts` finds the typ
 
 The website's playground runs `generate-source.ts` and the core in the browser, so neither it nor what it imports may use Node's modules. `generator.ts` and `core-file.ts` do that part.
 
-The core describes each function's value as a tree before it writes any code. `blood/core/value.blood` then finds the calls that lead back to their own function and gives them a way to end: `__genGenNested(() => value, () => end)` uses `end` inside another such `value`. Files without such calls don't get that helper. Types without a function of their own are written one level into themselves instead. `value_tests.blood` checks that three functions that call each other in any way end, and `emit_tests.blood` checks random types.
+The core describes each function's value as a tree before it writes any code. `blood/core/value.blood` then finds the calls that lead back to their own function and gives them a way to end: `__genGenNested(() => value, () => end)` uses `end` inside another such `value`. Files without such calls don't get that helper. Types without a function of their own are written one level into themselves instead. `value_tests.blood` checks that three functions that call each other in any way end, also through tuples, and `emit_tests.blood` checks random types.
+
+A `Map` is a list of tuples of a key and a value, and a `Set` is a list, so they end like arrays. Below a choice, TypeScript may expect the type of another choice, and then takes `[a, b]` for an array. There the core writes `__genGenTuple(a, b)` and `"a" as const`. Files without such places don't get that helper.
 
 Three rules keep the output stable:
 
@@ -159,6 +161,7 @@ Tests live in `packages/gen-gen/test/`. The test files map to source modules:
 | `generator.test.ts` | Core generation: type parsing, code emission, overrides, strategies, config, warnings |
 | `parity.test.ts` | The same output as published 0.2.0 on random input, from one run and from watch mode. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
 | `recursive-types.test.ts` | Types that contain themselves, with random types whose values are checked. `RECURSION_CASES=400` searches further, and `RECURSION_SEED` repeats a failure |
+| `collections.test.ts` | Tuples, Maps, Sets and members named by symbols, with random types that are type-checked and run. `COLLECTION_CASES=400` searches further, and `COLLECTION_SEED` repeats a failure |
 | `override-types.test.ts` | Which overrides type-check, with `tsc` and the language service |
 | `instance-overrides.test.ts` | Class instances in overrides and in generated values, and plain objects from other realms |
 | `type-imports.test.ts` | Types that `data-gen.ts` doesn't import: the same output in every folder, and on Windows |

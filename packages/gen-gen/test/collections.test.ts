@@ -207,14 +207,54 @@ export interface Doc { users: Users; when: When }`,
     expect(functions.generateDoc!().users).toBeInstanceOf(Map);
   });
 
-  test("a user's own type called Map is an object", async () => {
-    const {file, functions} = await build(
+  for (const deepMerge of [true, false]) {
+    test(`stay real next to overrides, which replace them, with deepMerge: ${deepMerge}`, async () => {
+      const {code, file, functions, warnings} = await build(
+        `export interface User { name: string; tags: Tags; seen: Set<Date> }
+export type Tags = Map<string, number>;
+export interface Team { lead: User; tags: Tags; ids: ReadonlySet<string>; pair: [Tags, User]; either: Tags | string[] }`,
+        "User, Tags, Team",
+        `const GenGenConfig = { deepMerge: ${deepMerge} } as const;
+export const tags = new Map([["mine", 1]]);
+export const replaced = () => generateTeam({ tags, ids: new Set(["mine"]), either: tags, pair: [tags, generateUser({ tags })] });
+export const helped = () => generateTeam(({ generateLead }) => ({ lead: generateLead({ tags }) }));`,
+      );
+      expect(warnings).toEqual(['Skipped imported type "Tags": only object types are supported for generators.']);
+      expect(code).not.toContain("generateTags");
+      const {tags} = functions as unknown as {tags: Map<string, number>};
+      for (const team of times(() => functions.replaced!())) {
+        for (const value of [team.tags, team.either, team.pair[0], team.pair[1].tags]) expect(value).toBe(tags);
+        expect(team.ids).toEqual(new Set(["mine"]));
+        expect(team.lead.tags).toBeInstanceOf(Map);
+        expect(team.lead.seen).toBeInstanceOf(Set);
+        expect([...team.lead.seen][0]).toBeInstanceOf(Date);
+      }
+      for (const team of times(() => functions.helped!())) {
+        expect(team.lead.tags).toBe(tags);
+        expect(team.lead.seen.size).toBeGreaterThan(0);
+        expect(team.tags.size).toBeGreaterThan(0);
+      }
+      const nested = functions.generateTeam!({lead: {tags}}).lead;
+      expect(nested.tags).toBe(tags);
+      expect(nested.seen instanceof Set).toBe(deepMerge);
+      expect(typeErrors([file])).toEqual([]);
+    });
+  }
+
+  test("a user's own type called Map, Set or Date is an object", async () => {
+    const {file, functions, warnings} = await build(
       `export interface Map<K, V> { key: K; value: V }
 export interface Set { size: number }
-export interface Doc { map: Map<string, number>; set: Set }`,
-      "Doc",
+export interface Date { day: number }
+export interface Doc { map: Map<string, number>; set: Set; date: Date }`,
+      "Doc, Set, Date",
     );
-    expect(functions.generateDoc!()).toEqual({map: {key: expect.any(String), value: expect.any(Number)}, set: {size: expect.any(Number)}});
+    expect(warnings).toEqual([]);
+    expect(functions.generateDoc!()).toEqual({
+      map: {key: expect.any(String), value: expect.any(Number)},
+      set: {size: expect.any(Number)},
+      date: {day: expect.any(Number)},
+    });
     expect(typeErrors([file])).toEqual([]);
   });
 });
@@ -317,6 +357,15 @@ export interface Doc {
     expect(doc.leaf).toEqual({"__@mine@1": expect.any(String)});
     expect(functions.generateStack!({items: ["a"]})).toEqual({items: ["a"]});
     expect(typeErrors([file])).toEqual([]);
+  });
+
+  test("built-in types whose members gen-gen can make stay objects", async () => {
+    const {functions} = await build("export interface Doc { error: Error; file: File; dates: DateConstructor }", "Doc");
+    expect(functions.generateDoc!()).toMatchObject({
+      error: {name: expect.any(String), message: expect.any(String)},
+      file: {name: expect.any(String), size: expect.any(Number)},
+      dates: {prototype: expect.any(Date)},
+    });
   });
 
   test("give the same file in every program", async () => {

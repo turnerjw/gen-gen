@@ -61,7 +61,7 @@ export class TypeReader {
     return {
       string_index: hasIndex(ts.IndexKind.String),
       number_index: hasIndex(ts.IndexKind.Number),
-      cast: properties.length < all.length ? this.#castText(type) : undefined,
+      cast: properties.length < all.length ? this.#castText(type, all) : undefined,
       properties: properties.map((property) => {
         const declaration = property.valueDeclaration ?? property.declarations?.[0] ?? this.#sourceFile;
         return {
@@ -78,17 +78,29 @@ export class TypeReader {
   /**
    * Whether a type's values are more than their fields, so that an object with those fields isn't one:
    * those with a member such as `[Symbol.iterator]`, and TypeScript's own types that hold one, such as
-   * `URL` with its `searchParams`.
+   * `URL` with its `searchParams`. This doesn't resolve the members of the user's types early.
    */
   #isInstance(type: ts.Type, properties: ts.Symbol[]): boolean {
+    if (properties.some(isNamedByJavaScriptSymbol)) {
+      return true;
+    }
     return (
-      properties.some(isNamedByJavaScriptSymbol) ||
-      (isBuiltIn(type, this.#program) &&
-        properties.some((property) =>
-          this.#checker
-            .getPropertiesOfType(this.#checker.getNonNullableType(this.#checker.getTypeOfSymbol(property)))
-            .some(isNamedByJavaScriptSymbol),
-        ))
+      isBuiltIn(type, this.#program) &&
+      properties.some((property) => {
+        const held = this.#checker.getNonNullableType(this.#checker.getTypeOfSymbol(property));
+        return !this.#isMade(held) && this.#checker.getPropertiesOfType(held).some(isNamedByJavaScriptSymbol);
+      })
+    );
+  }
+
+  /** Whether gen-gen makes real values of the type, although it has members named by JavaScript's symbols. */
+  #isMade(type: ts.Type): boolean {
+    return (
+      !(type.flags & ts.TypeFlags.Object) ||
+      this.#checker.isArrayType(type) ||
+      this.#checker.isTupleType(type) ||
+      isDateType(type) ||
+      getCollectionKind(type, this.#program) !== undefined
     );
   }
 
@@ -96,10 +108,11 @@ export class TypeReader {
    * What to cast a value to that lacks some of its type's members. A type without a name is written with
    * all of its members, and `data-gen.ts` may not see the symbols of the user's that name them.
    */
-  #castText(type: ts.Type): string {
+  #castText(type: ts.Type, properties: ts.Symbol[]): string {
     const isNamed = type.aliasSymbol !== undefined || type.isClassOrInterface() || isReference(type);
-    const isWritable = this.#checker.getPropertiesOfType(type).every((property) => !hasInternalName(property) || isNamedByJavaScriptSymbol(property));
-    return isNamed || isWritable ? this.#text(type) : "never";
+    return isNamed || properties.every((property) => !hasInternalName(property) || isNamedByJavaScriptSymbol(property))
+      ? this.#text(type)
+      : "never";
   }
 
   #type(id: number): ts.Type {
@@ -385,7 +398,7 @@ function isReference(type: ts.Type): boolean {
 }
 
 /** Whether TypeScript's own declaration files declare the type's name. */
-function isBuiltIn(type: ts.Type, program: ts.Program): boolean {
+export function isBuiltIn(type: ts.Type, program: ts.Program): boolean {
   const symbol = type.symbol as ts.Symbol | undefined;
   return (
     symbol !== undefined &&

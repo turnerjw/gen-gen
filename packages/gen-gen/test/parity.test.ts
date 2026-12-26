@@ -8,6 +8,7 @@ import {generateDataFile as published} from "gen-gen-published";
 
 import {generateDataFile} from "../src/generator";
 import {createWatchGenerator} from "../src/watch-generator";
+import {withCollections, withoutCollectionFunctions, withoutTupleHelper, withoutUnmatched} from "./with-collections";
 import {withWholeInstances} from "./with-whole-instances";
 import {withoutEnds} from "./without-ends";
 
@@ -234,8 +235,16 @@ describe("parity with published 0.2.0", () => {
       const actual = await outcome(generateDataFile, cwd);
       let compared = actual;
       if ("content" in expected && "content" in actual) {
+        // Tuples, Maps, Sets and other types with members named by symbols.
+        const trimmed = withoutCollectionFunctions(expected, actual, types);
         // The other difference: how types that contain themselves end.
-        compared = {...actual, ...withoutEnds(expected, actual, types)};
+        compared = {...actual, ...withoutEnds(trimmed, actual, types)};
+        const collected = withCollections(trimmed, compared, trimmed !== expected);
+        if (collected !== expected) {
+          expect({seed, errors: syntaxErrors(actual.content)}).toEqual({seed, errors: []});
+          Object.assign(expected, collected, {warnings: withoutUnmatched(collected.warnings)});
+          compared = {...compared, content: withoutTupleHelper(compared.content), warnings: withoutUnmatched(compared.warnings)};
+        }
         // And 0.2.0 merged instances like plain objects.
         const typed = withWholeInstances(withDeepOverrideTypes(expected.content, compared.content), compared.content);
         const fixed = withFixedArrays(typed, compared.content);

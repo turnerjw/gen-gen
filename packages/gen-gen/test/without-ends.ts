@@ -62,13 +62,13 @@ export function withoutEnds(published: Output, actual: Output, types: string): O
   };
 }
 
-const START = "export type FakerOverridePaths";
-const PATHS = /^ {2}\| ".*"\n/gm;
+export const START = "export type FakerOverridePaths";
+export const PATHS = /^ {2}\| ".*"\n/gm;
 
 const parse = (code: string): ts.SourceFile => ts.createSourceFile("code.ts", code, ts.ScriptTarget.ESNext, true);
 
 /** The value each generated function starts from. */
-function functions(code: string): {name: string; type: ts.TypeNode; value: ts.Expression}[] {
+export function functions(code: string): {name: string; type: ts.TypeNode; value: ts.Expression}[] {
   return parse(code).statements.flatMap((statement) => {
     if (!ts.isFunctionDeclaration(statement)) return [];
     const [first] = statement.body!.statements;
@@ -78,7 +78,7 @@ function functions(code: string): {name: string; type: ts.TypeNode; value: ts.Ex
 }
 
 /** 0.2.0's `() => {} as T` doesn't parse. The type ends where a bracket closes that it didn't open. */
-function withParentheses(code: string): string {
+export function withParentheses(code: string): string {
   const [head, ...rest] = code.split("() => {} as ");
   return rest.reduce((done, text) => {
     let open = 0;
@@ -90,9 +90,9 @@ function withParentheses(code: string): string {
   }, head!);
 }
 
-const unwrap = (node: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(node) ? node.expression : node);
+export const unwrap = (node: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(node) ? node.expression : node);
 
-const isCall = (node: ts.Node, name: string): node is ts.CallExpression =>
+export const isCall = (node: ts.Node, name: string): node is ts.CallExpression =>
   ts.isCallExpression(node) && node.expression.getText() === name;
 
 function nestedValue(node: ts.Expression): ts.Expression | undefined {
@@ -100,7 +100,7 @@ function nestedValue(node: ts.Expression): ts.Expression | undefined {
 }
 
 /** The values inside a value, and a kind that is the same for two values that differ only in them. */
-function parts(node: ts.Expression): {kind: string; values: {name?: string; value: ts.Expression}[]} {
+export function parts(node: ts.Expression): {kind: string; values: {name?: string; value: ts.Expression}[]} {
   if (ts.isObjectLiteralExpression(node) && node.properties.every(ts.isPropertyAssignment)) {
     const values = node.properties.map(({name, initializer}) => ({name: (name as ts.Identifier | ts.StringLiteral).text, value: initializer}));
     return {kind: JSON.stringify(values.map(({name}) => name)), values};
@@ -119,7 +119,7 @@ function parts(node: ts.Expression): {kind: string; values: {name?: string; valu
 }
 
 /** The text of a node, with other text for some of the nodes in it. */
-function splice(node: ts.Node, edits: {node: ts.Node; text: string}[]): string {
+export function splice(node: ts.Node, edits: {node: ts.Node; text: string}[]): string {
   let text = node.getSourceFile().text;
   let end = node.getEnd();
   for (const edit of edits.toReversed()) {

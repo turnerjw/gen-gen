@@ -174,7 +174,7 @@ const draft = generateCheckoutDraft((helpers) => ({
 }));
 ```
 
-Within one call, these helpers start from the same random item, so items differ only where you override them.
+Within one call, these helpers start from the same random item, so items differ only where you override them. For a tuple, that is its first object.
 
 ### Union types
 
@@ -192,7 +192,7 @@ const example = generateApiResponse({ status: "error" });
 
 ### Types that contain themselves
 
-A type that contains itself, directly or through other types, has one level of children. After that, lists are empty, values that can be `null` or `undefined` are, and unions pick a member that doesn't lead back. For more levels, build them with overrides:
+A type that contains itself, directly or through other types, has one level of children. After that, lists, Maps and Sets are empty, optional tuple elements are left out, values that can be `null` or `undefined` are, and unions pick a member that doesn't lead back. For more levels, build them with overrides:
 
 ```ts
 // interface Category { name: string; children: Category[] }
@@ -404,7 +404,11 @@ export type Account = {
 - **Mixed unions** (`string | number | { ... }`) -- samples across all concrete members
 - **Enums** -- generated from declared member values, cast to enum type
 - **Branded/opaque primitives** (`string & { __brand: "X" }`) -- faker primitive value cast to alias type
-- **Types that contain themselves** (`interface Node { children: Node[] }`) -- one level of children, then `[]`, `null` or `undefined`. A type without a finite value (`interface A { a: A }`) ends in `{} as A`
+- **Tuples** (`[number, string]`) -- one value per element: `[faker.number.int(...), faker.word.noun()]`. Optional and rest elements have one too, but `optionalProperties: "omit"` leaves optional ones out
+- **`Map` and `Set`**, also `ReadonlyMap` and `ReadonlySet` -- a real one with one to three entries, or fewer if some are equal
+- **Other instances** -- `{} as T` for types with a member such as `[Symbol.iterator]`, and for built-in ones that hold such a type: `Promise`, `RegExp`, `Uint8Array`, `URL`. Set them with an override
+- **Members named by your own symbols, and `#private` ones** -- left out, and the object is cast to its type
+- **Types that contain themselves** (`interface Node { children: Node[] }`) -- one level of children, then `[]`, an empty `Map` or `Set`, `null` or `undefined`. A type without a finite value (`interface A { a: A }`) ends in `{} as A`
 
 The generated code names an enum or branded type that `data-gen.ts` doesn't import as `import("./types").Status`. For the short name, import it without `type`: `import { Status } from "./types"`.
 

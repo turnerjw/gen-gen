@@ -32,7 +32,7 @@ The warning stays while the generic type itself is in an `import type`. Import i
 
 ### `Skipped imported type "X": only object types are supported for generators`
 
-gen-gen can only generate functions for object-like types. Arrays, primitives, enums, and unions of those can't have a generator of their own. To generate an array, wrap it in an object type. If the type is only there so that generated code can name it, such as an enum, import it without `type`.
+gen-gen can only generate functions for object-like types. Arrays, tuples, dates, Maps, Sets, primitives, enums, and unions of those can't have a generator of their own. To generate an array or a `Map`, wrap it in an object type. If the type is only there so that generated code can name it, such as an enum, import it without `type`.
 
 ### `Skipped imported type "X": marked with @gen-gen-ignore`
 

@@ -1,7 +1,7 @@
 import ts from "typescript";
 
 import {runCore, type CoreRequest, type Rule, type Site} from "./core.js";
-import {TypeReader, getCollectionKind, hasGenGenIgnoreTag, isDateType} from "./type-reader.js";
+import {TypeReader, getCollectionKind, hasGenGenIgnoreTag, isBuiltIn, isDateType} from "./type-reader.js";
 
 export type FakerOverrideInput = string | ((faker: typeof import("@faker-js/faker").faker) => unknown);
 export type FakerStrategyResult = FakerOverrideInput;
@@ -509,9 +509,9 @@ function isGenericDeclaration(symbol: ts.Symbol): boolean {
   });
 }
 
-/** Whether a type can have its own generator. */
+/** Whether a type can have its own generator. Like an array, a date, a `Map` or a `Set` can't. */
 export function isGeneratableRootType(type: ts.Type, program: ts.Program): boolean {
-  return !isDateType(type) && isObjectType(type, program);
+  return !(isDateType(type) && isBuiltIn(type, program)) && isObjectType(type, program);
 }
 
 function isObjectType(type: ts.Type, program: ts.Program): boolean {

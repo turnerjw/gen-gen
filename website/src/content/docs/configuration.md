@@ -143,7 +143,7 @@ To have TypeScript check the options, annotate the variable with `import("@trnr/
 | Option | Values | Default | Description |
 |---|---|---|---|
 | `deepMerge` | `true` / `false` | `true` | When `true`, overrides are deep-merged into the base object. When `false`, overrides use shallow spread (`{ ...base, ...overrides }`). |
-| `optionalProperties` | `"include"` / `"omit"` | `"include"` | When `"include"`, optional properties are generated with a random choice between the value and `undefined`. When `"omit"`, optional properties are skipped entirely. |
+| `optionalProperties` | `"include"` / `"omit"` | `"include"` | When `"include"`, optional properties are generated with a random choice between the value and `undefined`. When `"omit"`, optional properties are skipped entirely, and so are a tuple's optional elements, which otherwise always have a value. |
 | `indexSignatures` | `"ignore"` / `"warn"` | `"ignore"` | Index signatures (`[key: string]: T`) can't be materialized. `"ignore"` silently skips them. `"warn"` emits a warning for each one. |
 
 ### Deep merge behavior

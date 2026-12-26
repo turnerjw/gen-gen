@@ -69,6 +69,10 @@ export default defineConfig({
 });
 ```
 
+## Kubb plugin
+
+To generate from an OpenAPI spec instead of TypeScript types, use [`@trnr/kubb-plugin-gen-gen`](packages/kubb-plugin/README.md) with [Kubb](https://kubb.dev).
+
 ## Input file shape
 
 The input file imports the types you want factories for, with `import type`. gen-gen replaces everything below a comment that contains `Generated below - DO NOT EDIT`, and adds that comment at the end if it's missing.

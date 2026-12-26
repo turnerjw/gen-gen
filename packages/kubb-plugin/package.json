@@ -1,0 +1,67 @@
+{
+  "name": "@trnr/kubb-plugin-gen-gen",
+  "version": "0.0.0",
+  "description": "Generate gen-gen test data builders from an OpenAPI spec with Kubb.",
+  "keywords": [
+    "kubb",
+    "kubb-plugin",
+    "faker",
+    "openapi",
+    "test-data",
+    "mocks"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./kubb-extension.json": "./kubb-extension.json",
+    "./package.json": "./package.json"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/turnerjw/gen-gen",
+    "directory": "packages/kubb-plugin"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "kubb-extension.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "build:gen-gen": "bun run --cwd ../gen-gen build",
+    "build": "tsc -p tsconfig.json",
+    "pretypecheck": "bun run build:gen-gen",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pretest": "bun run build:gen-gen",
+    "test": "bun test"
+  },
+  "peerDependencies": {
+    "@faker-js/faker": "^10.0.0",
+    "@kubb/plugin-ts": "^6.0.15",
+    "kubb": "^5.43.0"
+  },
+  "dependencies": {
+    "@trnr/gen-gen": "^0.2.0",
+    "randexp": "^0.7.0"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "^10.6.0",
+    "@kubb/adapter-oas": "^5.43.0",
+    "@kubb/plugin-ts": "^6.0.15",
+    "@types/node": "^24.6.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "kubb": "^5.43.0",
+    "typescript": "^5.9.3"
+  }
+}

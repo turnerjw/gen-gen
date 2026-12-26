@@ -111,7 +111,7 @@ function readInputFile(
   const warnings: string[] = [];
   const config = collectGenGenConfig(sourceFile);
   const policy = resolvePropertyPolicy(config);
-  const reader = new TypeReader(checker, sourceFile, policy.indexSignatures === "warn");
+  const reader = new TypeReader(program, sourceFile, policy.indexSignatures === "warn");
   const targets = collectImportedTargets(sourceFile, checker, reader, warnings);
 
   const concreteGenericNodes = collectConcreteGenericNodes(sourceFile);

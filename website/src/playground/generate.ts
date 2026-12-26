@@ -6,6 +6,8 @@ import {
 import {hasGenGenIgnoreTag} from "@gen-gen/type-reader";
 import ts from "typescript";
 
+import {splitOutput} from "./data-gen";
+
 export interface PlaygroundInput {
   /** The text of `types.ts`. */
   types: string;
@@ -22,8 +24,8 @@ export interface PlaygroundResult {
   errors: string[];
   /** Types that `types.ts` exports and `data-gen.ts` doesn't import. */
   notImported: string[];
-  /** Types that the generated code names by file path, because `data-gen.ts` doesn't import them. */
-  namedByPath: string[];
+  /** Types that the generated code writes as `import("./types").Name`, because `data-gen.ts` doesn't import them. */
+  namedByImport: string[];
 }
 
 export type Generate = (input: PlaygroundInput) => PlaygroundResult;
@@ -78,13 +80,13 @@ export function createGenerate(core: WebAssembly.Module, libs: Record<string, st
     // Generate before anything else asks about types: TypeScript orders a union's members by when
     // it first resolved them, so checking for errors first could change the generated code.
     const {content, warnings} = generateSource({core, program, inputPath: DATA_GEN, source: dataGen});
-    const paths = content.matchAll(/import\("\/types"\)\.(\w+)/g);
+    const inlineImports = splitOutput(content)?.generators.matchAll(/import\("\.\/types"\)\.(\w+)/g) ?? [];
     return {
       content,
       warnings,
       errors: listErrors(program),
       notImported: listNotImported(program),
-      namedByPath: [...new Set(Array.from(paths, ([, name]) => name!))],
+      namedByImport: [...new Set(Array.from(inlineImports, ([, name]) => name!))],
     };
   };
 }

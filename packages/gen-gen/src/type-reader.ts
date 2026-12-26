@@ -1,6 +1,7 @@
 import ts from "typescript";
 
 import type {Member, MembersDescription, Primitive, Shape, TypeDescription} from "./core.js";
+import {createTypeText} from "./type-text.js";
 
 /**
  * Answers the core's questions about types. Ids stay valid for the reader's lifetime.
@@ -13,13 +14,15 @@ export class TypeReader {
   readonly #checker: ts.TypeChecker;
   readonly #sourceFile: ts.SourceFile;
   readonly #warnIndexSignatures: boolean;
+  readonly #text: (type: ts.Type) => string;
   readonly #types: (ts.Type | (() => ts.Type))[] = [];
   readonly #ids = new Map<ts.Type, number>();
   readonly #descriptions = new Map<number, TypeDescription>();
 
-  constructor(checker: ts.TypeChecker, sourceFile: ts.SourceFile, warnIndexSignatures: boolean) {
+  constructor(program: ts.Program, sourceFile: ts.SourceFile, warnIndexSignatures: boolean) {
     this.#warnIndexSignatures = warnIndexSignatures;
-    this.#checker = checker;
+    this.#checker = program.getTypeChecker();
+    this.#text = createTypeText(program, sourceFile);
     this.#sourceFile = sourceFile;
   }
 
@@ -40,7 +43,7 @@ export class TypeReader {
     let description = this.#descriptions.get(id);
     if (!description) {
       const type = this.#type(id);
-      const text = this.#checker.typeToString(type, this.#sourceFile, ts.TypeFormatFlags.NoTruncation);
+      const text = this.#text(type);
       description = {text, alias: type.aliasSymbol?.getName(), shape: this.#shape(type, text)};
       this.#descriptions.set(id, description);
     }

@@ -388,13 +388,15 @@ export interface Doc {
 });
 
 describe("collections that contain themselves", () => {
+  // `Json` is exported because TypeScript spells out types that data-gen.ts can't name. For unions of
+  // tuples like this one, that is a million characters and more.
   test("end after a level of children", async () => {
     const {code, file, functions} = await build(
       `type Chain = [string, Chain | null];
 type Branch = [string, Branch[]];
 type Short = [string, Short?];
 type Tail = [string, ...Tail[]];
-type Json = string | Map<string, Json> | [Json, Json];
+export type Json = string | Map<string, Json> | [Json, Json];
 type Maps = Map<string, Maps>;
 type Endless = [string, Endless];
 type Grow<T> = [T, Grow<[T, T]> | null];

@@ -114,7 +114,7 @@ import type { Deep } from "./types";
     expect(result.content).toContain("function __genGenCreateHelper<T extends object>(");
     expect(result.content).toContain("helperCache: WeakMap<object, unknown> = new WeakMap()");
     expect(result.content).toContain("const cached = helperCache.get(base as object);");
-    expect(result.content).toContain("export type GenerateDeepCallbackParam = (helpers: GenGenHelpers<Deep>) => Partial<Deep>;");
+    expect(result.content).toContain("export type GenerateDeepCallbackParam = (helpers: GenGenHelpers<Deep>) => GenGenDeepPartial<Deep>;");
     expect(result.content).toContain("return generate(overrides);");
     expect(result.content).toContain("f: faker.word.noun()");
     expect(result.content).toContain("g: faker.number.int({ min: 1, max: 1000 })");
@@ -282,7 +282,7 @@ type ConcreteGenerics = [Container<A, B, C>]
     const result = await generateDataFile({cwd, write: false});
 
     expect(result.content).toContain("export function generateABCContainer(");
-    expect(result.content).toContain("Partial<Container<A, B, C>>");
+    expect(result.content).toContain("overrides?: GenGenDeepPartial<Container<A, B, C>> |");
   });
 
   test("generates literal unions with faker.helpers.arrayElement", async () => {

@@ -55,6 +55,13 @@ test("applies discount to orders over $100", () => {
 const user = generateUser({ role: "admin", email: "test@example.com" });
 ```
 
+**Nested objects** can be partial too. The rest stays random:
+```ts
+const draft = generateCheckoutDraft({ shipping: { address: { city: "Portland" } } });
+```
+
+Pass a whole value for arrays, dates and functions, for objects that can be `null` or `undefined`, and for a union's variant. TypeScript reports a partial one, because the merge can't fill in the rest. Build it with that type's generator: `{ address: generateAddress({ city: "Portland" }) }`.
+
 **Callback helpers** for nested objects and array items. There is one helper per property that holds an object, and each takes a callback of its own:
 ```ts
 const draft = generateCheckoutDraft(({ generateShipping, generateItemsItems }) => ({
@@ -65,8 +72,6 @@ const draft = generateCheckoutDraft(({ generateShipping, generateItemsItems }) =
 }));
 // shipping.address.line1, postalCode, etc. remain random
 ```
-
-Don't pass a partial nested object, such as `{ shipping: { address: { city: "Portland" } } }`. It merges at runtime, but overrides are typed as `Partial<T>`, so TypeScript reports the missing fields.
 
 **Pinning union/enum values:**
 ```ts

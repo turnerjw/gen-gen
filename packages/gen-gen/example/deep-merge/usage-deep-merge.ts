@@ -1,6 +1,9 @@
 import {generateUserFixture} from "./data-gen-deep-merge";
 
-const user = generateUserFixture(({generateProfile}) => ({
+const user = generateUserFixture({profile: {settings: {theme: "dark"}}});
+
+// The same with nested helpers.
+generateUserFixture(({generateProfile}) => ({
   profile: generateProfile(({generateSettings}) => ({
     settings: generateSettings({
       theme: "dark",

@@ -155,6 +155,7 @@ Tests live in `packages/gen-gen/test/`. The test files map to source modules:
 | `generator.test.ts` | Core generation: type parsing, code emission, overrides, strategies, config, warnings |
 | `parity.test.ts` | The same output as published 0.2.0 on random input, from one run and from watch mode. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
 | `recursive-types.test.ts` | Types that contain themselves |
+| `override-types.test.ts` | Which overrides type-check, with `tsc` and the language service |
 | `cli-core.test.ts` | Argument parsing, `--check`/`--dry-run` behavior |
 | `cli-watch.test.ts` | Watch mode: debounce, watcher refresh, diagnostics |
 | `watch-disk.test.ts` | Watch mode on real files, with the CLI running under Node |

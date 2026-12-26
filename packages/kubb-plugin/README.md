@@ -101,7 +101,7 @@ Values fit the schema:
 - **Examples** are used only for a pattern or format that nothing else can satisfy.
 - **`allOf`** is merged. A **`oneOf` with a discriminator** picks the variant that your override names: `generatePet({ kind: "dog" })` returns a dog.
 - **Schemas that contain themselves** stop after one level.
-- **Nullable** objects and lists always have a value, so that their helpers exist. Other nullable values are sometimes `null`.
+- **Nullable** objects and lists always have a value, so that their helpers exist and overrides can be partial: `generateUser({ address: { city: "Oslo" } })`. Other nullable values are sometimes `null`.
 
 It doesn't guarantee `not`, `if`/`then`/`else`, `contains`, `dependentRequired` or `patternProperties`. Use an override for those.
 

@@ -32,8 +32,11 @@ export function __genGenVariant<T extends readonly (() => object)[]>(overrides: 
 const HELPER_NAMES = ["GenGenOverrides", "__genGenCreateHelper", ...Object.keys(EXTRA_HELPERS)];
 
 /** The file that all others import: gen-gen's types and functions, exported, and the extra ones in use. */
-export function helpersCode(runtime: string, code: string): string {
-  const exported = runtime.replace(/^(?=type GenGen|function __genGenCreateHelper)/gm, "export ");
+export function helpersCode(runtime: string, code: string, omitOptional: boolean): string {
+  // The plugin gives objects a value even where they may be null or missing, so overrides can merge into them.
+  const exported = runtime
+    .replace(/^(?=type GenGen|function __genGenCreateHelper)/gm, "export ")
+    .replaceAll("__GenGenNested<T[K]>", omitOptional ? "__GenGenNested<Exclude<T[K], null>>" : "__GenGenNested<NonNullable<T[K]>>");
   // Like a date, a file is one value and not an object to merge overrides into.
   const base = code.includes("new Blob(")
     ? exported

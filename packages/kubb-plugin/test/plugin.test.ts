@@ -80,6 +80,68 @@ generateCustomer(({ generateNothing }) => ({}));
     expect(typeErrors(dir, {"usage.ts": usage})).toEqual([]);
   });
 
+  test("type nested overrides the way they merge", async () => {
+    const schemas = spec({
+      Address: object({city: string, zip: string, place: object({x: {type: "number"}, y: {type: "number"}})}),
+      Cat: object({kind: {const: "cat"}, name: string, home: ref("Address"), lives: {type: "integer"}}),
+      Dog: object({kind: {const: "dog"}, name: string, home: ref("Address"), tricks: {type: "array", items: string}}),
+      Owner: object(
+        {
+          home: ref("Address"),
+          work: ref("Address"),
+          old: {anyOf: [ref("Address"), {type: "null"}]},
+          settings: object({theme: string, limits: object({max: {type: "integer"}, min: {type: "integer"}})}),
+          pet: {oneOf: [ref("Cat"), ref("Dog")]},
+          photo: {type: "string", format: "binary"},
+          addresses: {type: "array", items: ref("Address")},
+        },
+        ["home", "old", "pet", "photo", "addresses"],
+      ),
+    });
+    const usage = (deep: string, optional: string, whole: string) => `import { generateOwner } from "./mocks/index";
+${deep}generateOwner({ home: { place: { x: 1 } } });
+${deep}generateOwner(({ generateHome }) => ({ home: generateHome({ place: { x: 1 } }) }));
+${deep}generateOwner(() => ({ home: { place: { x: 1 } } }));
+${deep}generateOwner({ old: { city: "Oslo" } });
+${deep}generateOwner({ pet: { name: "Rex", home: { city: "Oslo" } } });
+${optional}generateOwner({ work: { place: { x: 1 } } });
+${optional}generateOwner({ settings: { limits: { max: 1 } } });
+generateOwner({ old: null, photo: new Blob(), addresses: [] });
+${whole}generateOwner({ home: { place: { x: "1" } } });
+${whole}generateOwner({ home: { plaec: {} } });
+${whole}generateOwner({ work: { place: { z: 1 } } });
+${whole}generateOwner({ old: { place: { x: "1" } } });
+${whole}generateOwner({ pet: { kind: "cat" } });
+${whole}generateOwner({ pet: { lives: 9 } });
+${whole}generateOwner({ photo: { size: 1 } });
+${whole}generateOwner({ addresses: [{ city: "Oslo" }] });
+`;
+    const wrong = "// @ts-expect-error\n";
+    const {dir, functions} = await build("deep-types", schemas);
+    expect(typeErrors(dir, {"usage.ts": usage("", "", wrong)})).toEqual([]);
+
+    const omitted = await build("deep-types-omit", schemas, {optionalProperties: "omit"});
+    expect(typeErrors(omitted.dir, {"usage.ts": usage("", wrong, wrong)})).toEqual([]);
+
+    const shallow = await build("shallow-types", schemas, {deepMerge: false});
+    expect(typeErrors(shallow.dir, {"usage.ts": usage(wrong, wrong, wrong)})).toEqual([]);
+
+    // Every override that type-checks gives a whole value.
+    const place = {x: 1, y: expect.any(Number)};
+    const address = {city: expect.any(String), zip: expect.any(String), place};
+    for (let run = 0; run < 100; run++) {
+      const owner = functions.generateOwner!({
+        home: {place: {x: 1}},
+        work: {place: {x: 1}},
+        old: {place: {x: 1}},
+        settings: {limits: {max: 1}},
+        pet: {home: {place: {x: 1}}},
+      });
+      expect(owner).toMatchObject({home: address, work: address, old: address, pet: {home: address}});
+      expect(owner.settings).toEqual({theme: expect.any(String), limits: {max: 1, min: expect.any(Number)}});
+    }
+  }, 30_000);
+
   test("pick the variant that the overrides ask for", async () => {
     const variant = (kind: string, property: string) => object({kind: {const: kind}, [property]: string});
     const {functions} = await build(

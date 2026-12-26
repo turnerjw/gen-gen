@@ -57,7 +57,56 @@ type GenGenHelpers<T extends object> = {
     ) => __GenGenArrayItemPlainObject<NonNullable<T[K]>>[];
 };
 
-type GenGenOverrides<T extends object> = Partial<T> | ((helpers: GenGenHelpers<T>) => Partial<T>);
+type __GenGenInstanceKey =
+  | (typeof Symbol)["hasInstance" | "iterator" | "match" | "toStringTag"]
+  | "addEventListener"
+  | "arrayBuffer"
+  | "toJSON";
+
+type __GenGenMergeable<T> = T extends __GenGenPlainObject<T>
+  ? [keyof T] extends [never]
+    ? never
+    : [Extract<keyof T, __GenGenInstanceKey>] extends [never]
+      ? Readonly<T> extends T
+        ? Required<T> extends Required<Error>
+          ? never
+          : T
+        : never
+      : never
+  : never;
+
+type __GenGenIndex<T> = { [K in keyof T as {} extends Record<K, 1> ? K : never]: T[K] };
+
+type __GenGenKeys<T> = T extends unknown ? keyof T : never;
+
+type __GenGenVariants<T, U = T> = T extends unknown ? ([U] extends [T] ? never : U) : never;
+
+type __GenGenEvery<T, K extends PropertyKey> = (
+  T extends unknown ? (value: K extends keyof T ? T[K] : never) => void : never
+) extends (value: infer V) => void
+  ? V
+  : never;
+
+type __GenGenNested<T> = [T] extends [__GenGenMergeable<T>] ? __GenGenMerge<T> : never;
+
+type __GenGenFields<T> = { [K in keyof T]?: T[K] | __GenGenNested<T[K]> };
+
+type __GenGenShared<T> = {
+  [K in __GenGenKeys<T>]?: [never] | __GenGenEvery<T, K> | (K extends keyof T ? __GenGenNested<T[K]> : never);
+};
+
+type __GenGenMerge<T> = [__GenGenVariants<T>] extends [never]
+  ? [keyof __GenGenIndex<T>] extends [never]
+    ? __GenGenFields<T>
+    : __GenGenFields<T> & __GenGenIndex<T>
+  : [__GenGenKeys<__GenGenIndex<T>>] extends [never]
+    ? __GenGenShared<T>
+    : never;
+
+/** What a deep merge can complete: objects may be partial at any depth, and any other value is whole. */
+type GenGenDeepPartial<T extends object> = Partial<T> | __GenGenMerge<T>;
+
+type GenGenOverrides<T extends object> = GenGenDeepPartial<T> | ((helpers: GenGenHelpers<T>) => GenGenDeepPartial<T>);
 
 function __genGenIsMergeable(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
@@ -120,7 +169,7 @@ function __genGenCreateHelper<T extends object>(
     const resolvedOverrides: Partial<T> | undefined =
       typeof overrides === "function"
         ? (overrides as (nestedHelpers: GenGenHelpers<T>) => Partial<T>)(helpers)
-        : overrides;
+        : (overrides as Partial<T> | undefined);
 
     return __genGenMergeDeep(base, resolvedOverrides);
   };
@@ -129,9 +178,9 @@ function __genGenCreateHelper<T extends object>(
   return generate;
 }
 
-export type GenerateUserCallbackParam = (helpers: GenGenHelpers<User>) => Partial<User>;
+export type GenerateUserCallbackParam = (helpers: GenGenHelpers<User>) => GenGenDeepPartial<User>;
 
-export function generateUser(overrides?: Partial<User> | GenerateUserCallbackParam): User {
+export function generateUser(overrides?: GenGenDeepPartial<User> | GenerateUserCallbackParam): User {
   const base: User = {
     id: faker.string.nanoid(10),
     name: faker.word.noun(),

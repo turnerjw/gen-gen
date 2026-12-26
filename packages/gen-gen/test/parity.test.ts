@@ -148,7 +148,29 @@ async function outcome(run: typeof generateDataFile, cwd: string) {
 }
 
 /**
- * The one difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
+ * A difference: with deep merge, 0.2.0 typed overrides as `Partial<T>`, which rejects nested partial
+ * objects. Puts the types `actual` has into the published output: the helper types, one assertion,
+ * and the signature of each function. None of it may change the JavaScript.
+ */
+function withDeepOverrideTypes(published: string, actual: string): string {
+  if (!published.includes("\n    return __genGenMergeDeep(base, resolvedOverrides);\n")) {
+    return published;
+  }
+  const types = actual.slice(actual.indexOf("type __GenGenInstanceKey ="), actual.indexOf("function __genGenIsMergeable("));
+  const typed = published
+    .replace("type GenGenOverrides<T extends object> = Partial<T> | ((helpers: GenGenHelpers<T>) => Partial<T>);\n\n", () => types)
+    .replace("\n        : overrides;\n", "\n        : (overrides as Partial<T> | undefined);\n")
+    .replace(/^(export type .*CallbackParam = \(helpers: GenGenHelpers<([^]*?)>\) => )Partial<\2>;$/gm, "$1GenGenDeepPartial<$2>;")
+    .replace(/^(export function [^(]+\(overrides\?: )Partial</gm, "$1GenGenDeepPartial<");
+  expect(javascript(typed)).toBe(javascript(published));
+  return typed;
+}
+
+const javascript = (code: string): string =>
+  ts.transpile(code.slice(code.indexOf("export type FakerOverridePaths")), {target: ts.ScriptTarget.ESNext, removeComments: true});
+
+/**
+ * A difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
  * parentheses `actual` has around those casts to the published output, and changes nothing else.
  */
 function withFixedArrays(published: string, actual: string): string {
@@ -196,8 +218,9 @@ describe("parity with published 0.2.0", () => {
       const expected = await outcome(published as typeof generateDataFile, cwd);
       const actual = await outcome(generateDataFile, cwd);
       if ("content" in expected && "content" in actual) {
-        const fixed = withFixedArrays(expected.content, actual.content);
-        if (fixed !== expected.content) expect({seed, errors: syntaxErrors(actual.content)}).toEqual({seed, errors: []});
+        const typed = withDeepOverrideTypes(expected.content, actual.content);
+        const fixed = withFixedArrays(typed, actual.content);
+        if (fixed !== typed) expect({seed, errors: syntaxErrors(actual.content)}).toEqual({seed, errors: []});
         expected.content = fixed;
       }
       expect({seed, ...actual}).toEqual({seed, ...expected});

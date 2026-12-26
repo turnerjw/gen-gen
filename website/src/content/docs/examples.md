@@ -44,11 +44,7 @@ export type UserFixture = {
 };
 
 // test -- only override theme, locale stays random
-const user = generateUserFixture(({ generateProfile }) => ({
-  profile: generateProfile(({ generateSettings }) => ({
-    settings: generateSettings({ theme: "dark" }),
-  })),
-}));
+const user = generateUserFixture({ profile: { settings: { theme: "dark" } } });
 expect(user.profile.settings.theme).toBe("dark");
 expect(user.profile.name).toBeTruthy(); // still populated
 ```

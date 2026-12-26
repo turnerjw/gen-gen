@@ -155,9 +155,9 @@ const user = generateUser({ profile: { settings: { theme: "dark" } } });
 // profile.name and profile.settings.locale are preserved
 ```
 
-This works when the test runs, but TypeScript reports the missing `name` and `locale`, because overrides are typed as `Partial<User>`, which makes only the top level optional. [Nested helpers](/docs/using-generators#callback-overrides-with-nested-helpers) do the same and type-check.
+The types of overrides follow this setting: nested objects can be partial wherever the merge can fill in the rest. [Deep merge](/docs/using-generators#deep-merge-default) lists the values that have to be whole.
 
-With `deepMerge: false`, overrides use a shallow spread:
+With `deepMerge: false`, overrides use a shallow spread, and TypeScript reports the missing `name` and `locale`:
 
 ```ts
 const user = generateUser({ profile: { settings: { theme: "dark" } } });

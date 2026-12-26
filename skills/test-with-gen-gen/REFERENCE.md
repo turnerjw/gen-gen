@@ -80,7 +80,7 @@ Return a faker function (e.g., `() => faker.string.uuid()`) or `undefined` to us
 
 | Option | Default | Description |
 |---|---|---|
-| `deepMerge` | `true` | Recursively merge overrides into base objects |
+| `deepMerge` | `true` | Recursively merge overrides into base objects, and accept partial nested objects |
 | `optionalProperties` | `"include"` | `"include"` generates values, `"omit"` skips them |
 | `indexSignatures` | `"ignore"` | `"ignore"` skips them, `"warn"` emits warnings |
 

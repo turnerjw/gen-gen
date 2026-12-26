@@ -119,7 +119,7 @@ Every call returns fresh random data.
 
 ### Partial overrides
 
-Pass a partial object to pin specific fields. Overrides are type-safe -- TypeScript will error if you pass a field that doesn't exist on the type.
+Pass a partial object to pin specific fields. Overrides are type-safe -- TypeScript will error if you pass a field that doesn't exist on the type, at any depth.
 
 ```ts
 const admin = generateUser({ role: "admin" });
@@ -138,7 +138,11 @@ const user = generateUserProfile({
 // profile.name is still random
 ```
 
-TypeScript only knows part of this. Overrides are typed as `Partial<UserProfile>`, which makes the top level optional and nothing below it, so it reports that `name` and `locale` are missing. If your tests are type-checked, use the nested helpers below.
+TypeScript accepts a partial object wherever the merge can always fill in the rest. Other values have to be whole:
+
+- **Arrays, dates and functions** replace the generated value.
+- **Objects that can be `null`, `undefined` or something else** may have no generated object to merge into. Pass a whole one, such as `{ address: generateAddress({ city: "Oslo" }) }`.
+- **Unions of objects** may have generated another variant. Fields that every variant has can be set alone. For anything else, pass a whole variant.
 
 Deep merge is enabled by default and can be disabled with `GenGenConfig` (see [Configuration](#gengenconfig)).
 

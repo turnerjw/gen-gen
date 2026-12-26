@@ -232,7 +232,8 @@ const FakerStrategy = (ctx) => ctx.typeText === 'import("./types").Kind' ? () =>
   test("stay as they were if nothing exports them", async () => {
     const cwd = await project("unexported", {
       "types.ts": 'enum Hidden { A = "a" }\nexport interface A { hidden: Hidden; nested: {list: Hidden[]} }\n',
-      "data-gen.ts": 'import type {A} from "./types";\n',
+      // With deep merge, the types of overrides differ from 0.2.0's.
+      "data-gen.ts": 'import type {A} from "./types";\nconst GenGenConfig = { deepMerge: false } as const;\n',
     });
     const {content} = await generateDataFile({cwd, write: false});
     expect(content).toContain('hidden: "a" as Hidden,');

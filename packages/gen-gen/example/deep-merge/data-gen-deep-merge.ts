@@ -10,6 +10,18 @@ type ConcreteGenerics = [];
  * Generated below - DO NOT EDIT
  */
 
+export type FakerOverridePaths =
+  | "UserFixture.profile"
+  | "UserFixture.profile.name"
+  | "UserFixture.profile.settings"
+  | "UserFixture.profile.settings.locale"
+  | "UserFixture.profile.settings.theme"
+;
+
+export type TypedFakerOverrides = {
+  [K in FakerOverridePaths | (string & {})]?: ((...args: any[]) => unknown) | string;
+};
+
 type __GenGenPlainObject<T> = T extends object
   ? T extends readonly unknown[]
     ? never
@@ -36,9 +48,65 @@ type GenGenHelpers<T extends object> = {
     : `generate${Capitalize<string & K>}Item`]: (
       overrides?: GenGenOverrides<__GenGenArrayItemPlainObject<NonNullable<T[K]>>>,
     ) => __GenGenArrayItemPlainObject<NonNullable<T[K]>>;
+} & {
+  [K in keyof T as __GenGenArrayItemPlainObject<NonNullable<T[K]>> extends never
+    ? never
+    : `generate${Capitalize<string & K>}Items`]: (
+      count: number,
+      overrides?: GenGenOverrides<__GenGenArrayItemPlainObject<NonNullable<T[K]>>>,
+    ) => __GenGenArrayItemPlainObject<NonNullable<T[K]>>[];
 };
 
-type GenGenOverrides<T extends object> = Partial<T> | ((helpers: GenGenHelpers<T>) => Partial<T>);
+type __GenGenInstanceKey =
+  | (typeof Symbol)["hasInstance" | "iterator" | "match" | "toStringTag"]
+  | "addEventListener"
+  | "arrayBuffer"
+  | "toJSON";
+
+type __GenGenMergeable<T> = T extends __GenGenPlainObject<T>
+  ? [keyof T] extends [never]
+    ? never
+    : [Extract<keyof T, __GenGenInstanceKey>] extends [never]
+      ? Readonly<T> extends T
+        ? Required<T> extends Required<Error>
+          ? never
+          : T
+        : never
+      : never
+  : never;
+
+type __GenGenIndex<T> = { [K in keyof T as {} extends Record<K, 1> ? K : never]: T[K] };
+
+type __GenGenKeys<T> = T extends unknown ? keyof T : never;
+
+type __GenGenVariants<T, U = T> = T extends unknown ? ([U] extends [T] ? never : U) : never;
+
+type __GenGenEvery<T, K extends PropertyKey> = (
+  T extends unknown ? (value: K extends keyof T ? T[K] : never) => void : never
+) extends (value: infer V) => void
+  ? V
+  : never;
+
+type __GenGenPartialOf<T> = [T] extends [__GenGenMergeable<T>] ? __GenGenMerge<T> : never;
+
+type __GenGenFields<T> = { [K in keyof T]?: T[K] | __GenGenPartialOf<T[K]> };
+
+type __GenGenShared<T> = {
+  [K in __GenGenKeys<T>]?: [never] | __GenGenEvery<T, K> | (K extends keyof T ? __GenGenPartialOf<T[K]> : never);
+};
+
+type __GenGenMerge<T> = [__GenGenVariants<T>] extends [never]
+  ? [keyof __GenGenIndex<T>] extends [never]
+    ? __GenGenFields<T>
+    : __GenGenFields<T> & __GenGenIndex<T>
+  : [__GenGenKeys<__GenGenIndex<T>>] extends [never]
+    ? __GenGenShared<T>
+    : never;
+
+/** What a deep merge can complete: objects may be partial at any depth, and any other value is whole. */
+type GenGenDeepPartial<T extends object> = Partial<T> | __GenGenMerge<T>;
+
+type GenGenOverrides<T extends object> = GenGenDeepPartial<T> | ((helpers: GenGenHelpers<T>) => GenGenDeepPartial<T>);
 
 function __genGenIsMergeable(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
@@ -85,6 +153,9 @@ function __genGenCreateHelper<T extends object>(
           if (firstMergeableItem) {
             const arrayItemHelperName = `generate${key[0]?.toUpperCase() ?? ""}${key.slice(1)}Item`;
             (helpers as Record<string, unknown>)[arrayItemHelperName] = __genGenCreateHelper(firstMergeableItem, helperCache);
+            const arrayItemsHelperName = `generate${key[0]?.toUpperCase() ?? ""}${key.slice(1)}Items`;
+            (helpers as Record<string, unknown>)[arrayItemsHelperName] = (count: number, overrides?: GenGenOverrides<typeof firstMergeableItem>) =>
+              Array.from({ length: count }, () => (__genGenCreateHelper(firstMergeableItem, helperCache))(overrides));
           }
         }
 
@@ -98,7 +169,7 @@ function __genGenCreateHelper<T extends object>(
     const resolvedOverrides: Partial<T> | undefined =
       typeof overrides === "function"
         ? (overrides as (nestedHelpers: GenGenHelpers<T>) => Partial<T>)(helpers)
-        : overrides;
+        : (overrides as Partial<T> | undefined);
 
     return __genGenMergeDeep(base, resolvedOverrides);
   };
@@ -107,9 +178,9 @@ function __genGenCreateHelper<T extends object>(
   return generate;
 }
 
-export type GenerateUserFixtureCallbackParam = (helpers: GenGenHelpers<UserFixture>) => Partial<UserFixture>;
+export type GenerateUserFixtureCallbackParam = (helpers: GenGenHelpers<UserFixture>) => GenGenDeepPartial<UserFixture>;
 
-export function generateUserFixture(overrides?: Partial<UserFixture> | GenerateUserFixtureCallbackParam): UserFixture {
+export function generateUserFixture(overrides?: GenGenDeepPartial<UserFixture> | GenerateUserFixtureCallbackParam): UserFixture {
   const base: UserFixture = {
     profile: {
       name: faker.word.noun(),

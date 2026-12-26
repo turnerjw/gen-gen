@@ -3,7 +3,7 @@
 - `basic/`: base nested helper callback usage (`data-gen.ts`, `types.ts`, `usage.ts`, `usage-nested.ts`).
 - `generics/`: concrete generics via `ConcreteGenerics`.
 - `unions/`: literal unions and discriminated object unions.
-- `deep-merge/`: overriding nested fields, with nested helpers.
+- `deep-merge/`: overriding nested fields, directly and with nested helpers.
 - `filters/`: include/exclude generator filtering.
 - `custom-faker/`: custom faker override expressions.
 - `ignore/`: `@gen-gen-ignore` for type/property control.

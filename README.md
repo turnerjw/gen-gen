@@ -15,7 +15,7 @@ npm install -D @trnr/gen-gen typescript @faker-js/faker
 Given a type like `Pokemon`, gen-gen produces:
 
 ```ts
-export function generatePokemon(overrides?: Partial<Pokemon> | GeneratePokemonCallbackParam): Pokemon {
+export function generatePokemon(overrides?: GenGenDeepPartial<Pokemon> | GeneratePokemonCallbackParam): Pokemon {
   const base: Pokemon = {
     id: faker.number.int({ min: 1, max: 1000 }),
     name: faker.word.noun(),
@@ -28,7 +28,13 @@ export function generatePokemon(overrides?: Partial<Pokemon> | GeneratePokemonCa
 
 The types and helper functions that this uses are written into the same file.
 
-Overrides accept either a `Partial<T>` object or a callback that receives nested generator helpers:
+Overrides are type-checked and merged into the generated object, so nested objects can be partial too:
+
+```ts
+const user = generateUser({ profile: { settings: { theme: "dark" } } });
+```
+
+They can also be a callback that receives nested generator helpers:
 
 ```ts
 const data = generateUnnamedNestedExample(({ generateB }) => ({

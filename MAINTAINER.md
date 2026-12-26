@@ -44,7 +44,7 @@ The pipeline inside `generateDataFile()`:
 
 3. **Emit functions** (`emitFunctions`) -- For each target:
    - Build a `GenerationContext` with caches, override maps, and policy settings.
-   - Emit the shared helper runtime (deep merge utilities, `GenGenHelpers<T>` mapped type, `__genGenCreateHelper` factory).
+   - Emit the shared helper runtime (deep merge utilities, the `GenGenHelpers<T>` and `GenGenDeepPartial<T>` types, `__genGenCreateHelper` factory).
    - For each target type, emit a factory function via `emitFunction` -> `emitObjectLiteral` -> `emitExpression`. The expression emitter recursively handles objects, arrays, unions, enums, branded types, primitives, and dates.
    - End the values of types that contain themselves (`blood/core/value.blood`), once every function's value is known.
    - Collect all visited property paths for the `FakerOverridePaths` union type.

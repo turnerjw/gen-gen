@@ -142,7 +142,7 @@ export const outputTemplate = defineTemplate<PluginGenGen>({
       });
     };
     return [
-      write(helpers, [source(helpersCode(runtime, textOf([...sources.values()].flat())))], []),
+      write(helpers, [source(helpersCode(runtime, textOf([...sources.values()].flat()), options.optionalProperties === "omit"))], []),
       ...files.map((file) =>
         write(file.file, sources.get(file)!, file.units.flatMap(({typeImport}) => typeImport ?? [])),
       ),

@@ -26,7 +26,7 @@ This is a Bun workspaces monorepo. Root `package.json` declares two workspaces:
 ```
 gen-gen/
   blood/                  # the generator core, written in Blood
-    core/                 # names, overrides, emitted code, edits to the user's file
+    core/                 # names, overrides, emitted code, edits to the user's file, when watch mode runs
     wasm/                 # the WebAssembly exports and the JavaScript imports they need
   packages/gen-gen/       # the npm package (library + CLI + Vite plugin)
     src/
@@ -36,6 +36,8 @@ gen-gen/
       cli.ts              # CLI entry point (thin wrapper)
       cli-core.ts         # CLI argument parsing, watch mode runtime
       vite-plugin.ts      # Vite plugin factory
+      watch-schedule.ts   # starts runs for both watch modes, as the core says
+      watch-generator.ts  # generates again and again, keeping parsed files
       index.ts            # public API re-exports
     test/                 # bun:test test suites
     example/              # example fixture projects (basic, unions, generics, etc.)
@@ -54,6 +56,10 @@ Two rules keep the output stable:
 
 - **Resolve types late.** TypeScript lists a union's members in the order it first resolved them. Resolving a type before the core asks for it can reorder the generated file.
 - **Match JavaScript's strings.** Sorting, trimming and lower-casing in `blood/core/text.blood` follow JavaScript's rules, not Blood's.
+
+## When watch mode runs
+
+`blood/core/watch.blood` decides when the CLI and the Vite plugin generate. `watch_tests.blood` checks every state it can reach together with a model of its host: runs never overlap, nothing restarts after closing, and a run starts after every change. If you change the scheduler, or what `cli-core.ts` and `vite-plugin.ts` do around it, change the model too.
 
 ## Development workflow
 
@@ -121,10 +127,12 @@ Tests live in `packages/gen-gen/test/`. The test files map to source modules:
 | Test file | What it covers |
 |---|---|
 | `generator.test.ts` | Core generation: type parsing, code emission, overrides, strategies, config, warnings |
-| `parity.test.ts` | The same output as published 0.2.0 on random input. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
+| `parity.test.ts` | The same output as published 0.2.0 on random input, from one run and from watch mode. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
 | `recursive-types.test.ts` | Types that contain themselves |
 | `cli-core.test.ts` | Argument parsing, `--check`/`--dry-run` behavior |
 | `cli-watch.test.ts` | Watch mode: debounce, watcher refresh, diagnostics |
+| `watch-disk.test.ts` | Watch mode on real files, with the CLI running under Node |
+| `watch-schedule.test.ts` | The code that carries out what the core's scheduler says |
 | `vite-plugin.test.ts` | Plugin lifecycle: `buildStart`, `configureServer`, watch file tracking |
 
 ### How to write a new test

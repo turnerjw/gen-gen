@@ -49,3 +49,19 @@ pub fn gen_gen_generate(request: [u8]) -> u32 needs { Js } {
         }
     }
 }
+
+/// One step of the watch scheduler. Returns the new phase, plus 256 times the action.
+/// `watch-schedule.ts` numbers phases, events and actions in the order `watch.blood` lists them.
+@export("gen_gen_watch")
+pub fn gen_gen_watch(phase: u32, event: u32) -> u32 {
+    let from: gengen.watch.Phase = match phase {
+        0 => .Idle, 1 => .Waiting, 2 => .Running, 3 => .Stale, _ => .Closed
+    }
+    let sent: gengen.watch.Event = match event {
+        0 => .Start, 1 => .Change, 2 => .Timer, 3 => .Finish, _ => .Close
+    }
+    let next = gengen.watch.step(from, sent)
+    let to: u32 = match next.phase { .Idle => 0, .Waiting => 1, .Running => 2, .Stale => 3, .Closed => 4 }
+    let action: u32 = match next.action { .Nothing => 0, .SetTimer => 1, .Run => 2, .Stop => 3 }
+    to + action * 256
+}

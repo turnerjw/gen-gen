@@ -1,0 +1,53 @@
+/// When watch mode generates. The host reports events and carries out the action each one returns.
+namespace gengen.watch;
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Phase {
+    /// No change is waiting for a run.
+    Idle
+    /// The timer is set. A burst of saves shares the run it starts.
+    Waiting
+    Running
+    /// Running, and something changed since the run started. The run may have read the old text.
+    Stale
+    Closed
+}
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Event {
+    /// Generate without waiting for the timer.
+    Start
+    Change
+    Timer
+    /// The run ended, whether or not it worked.
+    Finish
+    Close
+}
+
+/// What the host does next. Every action but `Nothing` first cancels the timer if it is set.
+@derive(Copy, Eq, Show)
+pub enum Action {
+    Nothing
+    SetTimer
+    Run
+    /// Stop watching.
+    Stop
+}
+
+@derive(Copy, Eq, Show)
+pub struct Step { pub phase: Phase, pub action: Action }
+
+/// A change doesn't restart a timer that is already set, so files that never stop changing can't
+/// put a run off forever.
+pub fn step(phase: Phase, event: Event) -> Step {
+    match (phase, event) {
+        (.Closed, _) => Step { phase, action: .Nothing }
+        (_, .Close) => Step { phase: .Closed, action: .Stop }
+        (.Idle, .Start) | (.Waiting, .Start) | (.Waiting, .Timer) => Step { phase: .Running, action: .Run }
+        (.Idle, .Change) => Step { phase: .Waiting, action: .SetTimer }
+        (.Running, .Start) | (.Running, .Change) => Step { phase: .Stale, action: .Nothing }
+        (.Running, .Finish) => Step { phase: .Idle, action: .Nothing }
+        (.Stale, .Finish) => Step { phase: .Waiting, action: .SetTimer }
+        _ => Step { phase, action: .Nothing }
+    }
+}

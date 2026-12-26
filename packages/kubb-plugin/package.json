@@ -1,6 +1,6 @@
 {
   "name": "@trnr/kubb-plugin-gen-gen",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Generate gen-gen test data builders from an OpenAPI spec with Kubb.",
   "keywords": [
     "kubb",
@@ -51,7 +51,7 @@
     "kubb": "^5.43.0"
   },
   "dependencies": {
-    "@trnr/gen-gen": "^0.2.0",
+    "@trnr/gen-gen": "^0.3.0",
     "randexp": "^0.7.0"
   },
   "devDependencies": {

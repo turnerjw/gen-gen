@@ -1,0 +1,61 @@
+/// Edits to the user's file. Everything above the marker is theirs and stays as it is.
+namespace gengen.source;
+
+const FAKER_IMPORT: str = "import {faker} from \"@faker-js/faker\";\n"
+
+/// Adds the Faker import after the last import, unless the file already mentions Faker.
+pub fn ensure_faker_import(source: str) -> str {
+    if source.contains("@faker-js/faker") { return source.clone() }
+    let last: u64 = 0
+    let at: u64 = 0
+    while at < source.len() {
+        let end = line_end(source, at)
+        if source[at..source.len()].starts_with("import") {
+            // The rest of the statement's line, up to a line feed.
+            let feed = try { source.find_from("\n", at)? } catch { NotFound { .. } => source.len() }
+            if feed < source.len() { last = feed + 1 }
+            at = std.num.max(feed + 1, end)
+        } else {
+            at = end
+        }
+    }
+    if last == 0 { return "${FAKER_IMPORT}\n${source}" }
+    "${source[0..last]}${FAKER_IMPORT}${source[last..source.len()]}"
+}
+
+/// Where the line after the one at `from` starts, or the end. JavaScript's `^` also matches after
+/// a carriage return, U+2028 and U+2029.
+priv fn line_end(source: str, from: u64) -> u64 {
+    let at = from
+    while at < source.len() {
+        let d = std.text.decode_char(source, at)
+        at += d.len
+        if d.c == '\n' || d.c == '\r' || d.c == 0x2028 || d.c == 0x2029 { return at }
+    }
+    at
+}
+
+/// Replaces what follows the marker comment, or adds the marker at the end if there is none.
+pub fn replace_generated(source: str, generated: str, marker: str) -> str {
+    match marker_end(source, marker) {
+        .Some(end) => "${gengen.text.trim_end(source[0..end])}\n\n${generated}\n"
+        .None => "${gengen.text.trim_end(source)}\n\n/**\n * ${marker}\n */\n\n${generated}\n"
+    }
+}
+
+/// The end of the first doc comment holding the marker, or else of the first line that has it.
+pub fn marker_end(source: str, marker: str) -> Option<u64> {
+    let at: u64 = 0
+    while index_of(source, "/**", at) is .Some(start) {
+        let .Some(close) = index_of(source, "*/", start + 3) else { break }
+        let end = close + 2
+        if source[start..end].contains(marker) { return .Some(end) }
+        at = end
+    }
+    let .Some(line) = index_of(source, marker, 0) else { return .None }
+    .Some(index_of(source, "\n", line) ?? source.len())
+}
+
+priv fn index_of(s: str, needle: str, from: u64) -> Option<u64> {
+    (try s.find_from(needle, from)).ok()
+}

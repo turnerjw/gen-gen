@@ -32,8 +32,10 @@
   },
   "scripts": {
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
-    "build": "tsc -p tsconfig.json",
+    "build": "bun run build:core && tsc -p tsconfig.json",
+    "build:core": "node scripts/build-core.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "pretest": "bun run build:core",
     "test": "bun test"
   },
   "peerDependencies": {
@@ -43,6 +45,7 @@
     "@faker-js/faker": "^10.3.0"
   },
   "devDependencies": {
-    "@types/node": "^24.6.0"
+    "@types/node": "^24.6.0",
+    "gen-gen-published": "https://registry.npmjs.org/@trnr/gen-gen/-/gen-gen-0.2.0.tgz"
   }
 }

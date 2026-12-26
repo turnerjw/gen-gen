@@ -1,0 +1,92 @@
+/// The JavaScript string rules that decide gen-gen's output.
+namespace gengen.text;
+
+/// JavaScript's `\s`, which is also what `trim` removes.
+pub fn is_space(c: u32) -> bool {
+    (c >= 9 && c <= 13) || c == 0x20 || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a)
+        || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff
+}
+
+/// `s.trimEnd()`.
+pub fn trim_end(s: str) -> str {
+    let end: u64 = 0
+    let at: u64 = 0
+    while at < s.len() {
+        let d = std.text.decode_char(s, at)
+        at += d.len
+        if !is_space(d.c) { end = at }
+    }
+    s[0..end]
+}
+
+/// The key overrides and filters are matched on: no whitespace, lower case.
+pub fn normalize_key(s: str) -> str needs { gengen.Host } fails { std.json.Bad } {
+    let kept = ""
+    let ascii = true
+    for c in s.chars() {
+        if !is_space(c) { kept.push_char(c) }
+        if c > 127 { ascii = false }
+    }
+    if ascii { std.text.ascii_lower_str(kept) } else { gengen.Host.lower(kept)? }
+}
+
+/// `JSON.stringify(s)`.
+pub fn quote(s: str) -> str { std.json.encode(s) }
+
+/// Whether an object key has to be quoted.
+pub fn needs_quotes(name: str) -> bool {
+    if name.is_empty() { return true }
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        let letter = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || b == '$'
+        let digit = b >= '0' && b <= '9'
+        if !letter && !(digit && i > 0) { return true }
+    }
+    false
+}
+
+/// JavaScript's default sort order, by UTF-16 code unit. It differs from byte order only when a
+/// character above U+FFFF meets one from U+E000 to U+FFFF.
+pub fn compare(a: str, b: str) -> Ordering {
+    let x = std.utf16.utf8_to_utf16(a)
+    let y = std.utf16.utf8_to_utf16(b)
+    let n = std.num.min(x.len(), y.len())
+    for i in 0..n {
+        if x[i] < y[i] { return .Less }
+        if x[i] > y[i] { return .Greater }
+    }
+    if x.len() < y.len() { .Less } else { if x.len() > y.len() { .Greater } else { .Equal } }
+}
+
+/// The function name with its first letter upper case and anything but ASCII letters and digits
+/// removed, each removed run starting a new word.
+pub fn pascal_case(s: str) -> str {
+    let out = ""
+    let word_start = true
+    for c in s.chars() {
+        let lower = c >= 'a' && c <= 'z'
+        let kept = lower || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+        if kept {
+            out.push_char(if word_start && lower { std.text.upper_char(c) } else { c })
+        }
+        word_start = !kept
+    }
+    out
+}
+
+/// Levenshtein distance in UTF-16 code units.
+pub fn distance(a: [u16], b: [u16]) -> u64 {
+    let row = [j for j in 0..b.len() + 1]
+    for i in 0..a.len() {
+        let diagonal = row[0]
+        row[0] = i + 1
+        for j in 0..b.len() {
+            let above = row[j + 1]
+            row[j + 1] = if a[i] == b[j] { diagonal } else {
+                1 + std.num.min(std.num.min(above, row[j]), diagonal)
+            }
+            diagonal = above
+        }
+    }
+    row[b.len()]
+}

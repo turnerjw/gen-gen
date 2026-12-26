@@ -1,0 +1,57 @@
+namespace gengen.source;
+
+const MARKER: str = "Generated below - DO NOT EDIT"
+
+/// Pieces that meet at awkward places: comment openers, markers, line endings, odd spaces.
+priv fn file(mut t: std.Tape) -> str {
+    let out = ""
+    for _ in 0..t.pick(9) {
+        out.push(match t.pick(12) {
+            0 => "/**"
+            1 => "*/"
+            2 => "/"
+            3 => MARKER
+            4 => "\n"
+            5 => "\r\n"
+            6 => "import {a} from \"a\";\n"
+            7 => "\u{2028}import x"
+            8 => " \u{a0}\t"
+            9 => "// "
+            10 => "\u{1f3b2}"
+            _ => "code();"
+        })
+    }
+    out
+}
+
+test "replacing the generated section keeps everything up to the marker" {
+    verify.property(seed: 21, trials: 2000) { mut t =>
+        let source = file(mut t)
+        let kept = gengen.text.trim_end(match marker_end(source, MARKER) {
+            .Some(end) => source[0..end].clone()
+            .None => source.clone()
+        })
+        replace_generated(source, "new();", MARKER).starts_with(kept)
+    }
+}
+
+/// Except with an import below the marker: the Faker import goes after it, is replaced with the
+/// rest of that section, and comes back at the top on the next run. Version 0.2.0 does this too.
+test "generating twice changes nothing" {
+    verify.property(seed: 22, trials: 2000) { mut t =>
+        let source = file(mut t)
+        let end = marker_end(source, MARKER) ?? source.len()
+        if source[end..source.len()].contains("import") { return true }
+        let once = replace_generated(ensure_faker_import(source), "new();", MARKER)
+        replace_generated(ensure_faker_import(once), "new();", MARKER) == once
+    }
+}
+
+test "adding the import only inserts one line" {
+    verify.property(seed: 23, trials: 2000) { mut t =>
+        let source = file(mut t)
+        let added = ensure_faker_import(source)
+        let removed = added.replace("${FAKER_IMPORT}\n", "")
+        removed == source || added.replace(FAKER_IMPORT, "") == source
+    }
+}

@@ -1,0 +1,6 @@
+/// gen-gen's generator, as pure code: type descriptions in, a generated file out.
+Package {
+    name: "gengen"
+    caps: []
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

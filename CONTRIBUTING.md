@@ -4,6 +4,8 @@
 
 - **Bun** (latest) -- runtime, package manager, and test runner
 - **Node.js** >= 18 -- required by some tooling (Changesets, TypeScript CLI)
+- **Blood** 0.0.23 -- compiles the generator core. Install it from the [Blood repository](https://github.com/anomalyco/blood#get-started)
+- **Clang and `wasm-ld`** -- link the core to WebAssembly. On macOS, run `brew install llvm lld`. On Debian or Ubuntu, run `apt install clang lld`
 - **TypeScript** >= 5.9.3 -- listed as a peer dependency in `packages/gen-gen/package.json`
 
 ## Getting started
@@ -23,9 +25,14 @@ This is a Bun workspaces monorepo. Root `package.json` declares two workspaces:
 
 ```
 gen-gen/
+  blood/                  # the generator core, written in Blood
+    core/                 # names, overrides, emitted code, edits to the user's file
+    wasm/                 # the WebAssembly exports and the JavaScript imports they need
   packages/gen-gen/       # the npm package (library + CLI + Vite plugin)
     src/
-      generator.ts        # core generation engine
+      generator.ts        # reads data-gen.ts and runs the core
+      type-reader.ts      # describes TypeScript types to the core
+      core.ts             # loads the WebAssembly core
       cli.ts              # CLI entry point (thin wrapper)
       cli-core.ts         # CLI argument parsing, watch mode runtime
       vite-plugin.ts      # Vite plugin factory
@@ -39,7 +46,25 @@ gen-gen/
   .github/workflows/      # CI and Release GitHub Actions
 ```
 
+## How a file is generated
+
+TypeScript reads types and Blood writes code. `generator.ts` finds the types, overrides and settings in `data-gen.ts` and passes them to the core as JSON. The core then asks for one type at a time, through the `Host` service in `blood/core/types.blood`, and returns the whole new file.
+
+Two rules keep the output stable:
+
+- **Resolve types late.** TypeScript lists a union's members in the order it first resolved them. Resolving a type before the core asks for it can reorder the generated file.
+- **Match JavaScript's strings.** Sorting, trimming and lower-casing in `blood/core/text.blood` follow JavaScript's rules, not Blood's.
+
 ## Development workflow
+
+**Blood core:**
+
+```bash
+bun run test:core                                   # check, lint and test the core
+bun run --filter @trnr/gen-gen build:core           # compile it to WebAssembly
+```
+
+`bun run build` and `bun run test` compile the core first.
 
 **Watch mode (library):**
 
@@ -91,11 +116,13 @@ Changesets are **not required** for docs-only, test-only, or internal tooling ch
 
 ## Testing guidelines
 
-Tests live in `packages/gen-gen/test/`. The four test files map to source modules:
+Tests live in `packages/gen-gen/test/`. The test files map to source modules:
 
 | Test file | What it covers |
 |---|---|
 | `generator.test.ts` | Core generation: type parsing, code emission, overrides, strategies, config, warnings |
+| `parity.test.ts` | The same output as published 0.2.0 on random input. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
+| `recursive-types.test.ts` | Types that contain themselves |
 | `cli-core.test.ts` | Argument parsing, `--check`/`--dry-run` behavior |
 | `cli-watch.test.ts` | Watch mode: debounce, watcher refresh, diagnostics |
 | `vite-plugin.test.ts` | Plugin lifecycle: `buildStart`, `configureServer`, watch file tracking |

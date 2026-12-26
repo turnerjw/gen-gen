@@ -28,11 +28,12 @@ gen-gen/
   blood/                  # the generator core, written in Blood
     core/                 # names, overrides, emitted code, edits to the user's file
     wasm/                 # the WebAssembly exports and the JavaScript imports they need
-  packages/gen-gen/       # the npm package (library + CLI + Vite plugin)
+  packages/gen-gen/       # the main npm package (library + CLI + Vite plugin)
     src/
       generator.ts        # reads data-gen.ts and runs the core
       type-reader.ts      # describes TypeScript types to the core
       core.ts             # loads the WebAssembly core
+      internal.ts         # what the Kubb plugin imports
       cli.ts              # CLI entry point (thin wrapper)
       cli-core.ts         # CLI argument parsing, watch mode runtime
       vite-plugin.ts      # Vite plugin factory
@@ -40,6 +41,17 @@ gen-gen/
     test/                 # bun:test test suites
     example/              # example fixture projects (basic, unions, generics, etc.)
     dist/                 # compiled output (git-ignored)
+  packages/kubb-plugin/   # the npm package with the Kubb plugin
+    src/
+      plugin.ts           # options and names
+      templates.ts        # collects what Kubb passes and writes the files
+      operations.ts       # what to generate for an operation
+      schemas.ts          # follows references, merges allOf, finds schemas that contain themselves
+      schema-reader.ts    # describes OpenAPI schemas to the core
+      scalars.ts          # Faker expressions for formats, limits and patterns
+      values.ts           # runs the core
+      code.ts             # the functions around the core's values
+    test/                 # real Kubb builds of the specs in test/fixtures
   website/                # docs and playground (TanStack Router + Tailwind)
   scripts/                # one-off automation scripts
   .changeset/             # Changesets config and pending changesets
@@ -54,6 +66,8 @@ Two rules keep the output stable:
 
 - **Resolve types late.** TypeScript lists a union's members in the order it first resolved them. Resolving a type before the core asks for it can reorder the generated file.
 - **Match JavaScript's strings.** Sorting, trimming and lower-casing in `blood/core/text.blood` follow JavaScript's rules, not Blood's.
+
+The Kubb plugin uses the same core. Its `schema-reader.ts` takes the place of `type-reader.ts` and answers with expressions where a schema says more than a type, such as `faker.internet.email()` for `format: email`. The core writes only lists of one to three items, objects up to eight levels deep, and one object per function. Anything else is a hole in the first run that a further run of the core fills, which `values.ts` explains.
 
 ## Development workflow
 

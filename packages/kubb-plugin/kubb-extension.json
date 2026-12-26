@@ -1,0 +1,17 @@
+{
+  "$schema": "https://kubb.dev/schemas/kubb-extension.json",
+  "kind": "plugin",
+  "name": "plugin-gen-gen",
+  "export": "pluginGenGen",
+  "displayName": "gen-gen",
+  "description": "Generates typed gen-gen test data functions for every schema and operation in your OpenAPI spec.",
+  "category": "mocks",
+  "tags": ["faker", "mock-data", "mocks", "fixtures", "testing", "codegen", "openapi"],
+  "docs": "https://github.com/turnerjw/gen-gen/tree/main/packages/kubb-plugin#readme",
+  "maintainers": [{"name": "Justin Turner", "github": "turnerjw"}],
+  "dependencies": ["plugin-ts"],
+  "compatibility": {
+    "kubb": ">=5.43.0",
+    "node": ">=22.22"
+  }
+}

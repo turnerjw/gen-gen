@@ -81,7 +81,7 @@ For docs-only or internal changes, a changeset is not required.
 |---|---|
 | `bun run changeset` | Create a new changeset |
 | `bun run changeset:version` | Apply version bumps locally |
-| `bun run changeset:publish -- --access public --provenance` | Manual publish fallback |
+| `bun run changeset:publish` | Manual publish fallback |
 
 ### Verification after publish
 
@@ -104,14 +104,14 @@ Runs on pushes to `main` only. Single job:
 
 1. Install, typecheck, test, build, gen:example (all as pre-publish gates).
 2. Configure npm auth using `NPM_TOKEN` from repository secrets.
-3. Run `changesets/action@v1` to either open a version PR or publish to npm.
+3. Run `changesets/action@v2` to either open a version PR or publish to npm.
 
 ### Required secrets
 
 | Secret | Where | Purpose |
 |---|---|---|
 | `NPM_TOKEN` | GitHub repository secrets | npm publish authentication |
-| `GITHUB_TOKEN` | Automatic | Changesets PR creation and merging |
+| `APP_ID`, `APP_PRIVATE_KEY` | GitHub repository secrets | GitHub App token that creates the version PR, tags and releases |
 
 ### Required permissions
 

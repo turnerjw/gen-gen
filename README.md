@@ -37,6 +37,8 @@ const data = generateUnnamedNestedExample(({ generateB }) => ({
 }));
 ```
 
+Types that contain themselves, such as `interface Node { children: Node[] }`, get one level of children.
+
 ## CLI
 
 ```bash

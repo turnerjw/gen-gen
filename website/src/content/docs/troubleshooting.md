@@ -94,6 +94,10 @@ gen-gen 0.2.0 and older wrote the file's full path, such as `import("/Users/me/p
 
 A property has a type that its file doesn't export, so nothing outside that file can name it. Export the type and run gen-gen again.
 
+### `Maximum call stack size exceeded` from a generated function
+
+gen-gen 0.2.0 and older wrote functions that never returned for [types that contain themselves](/docs/using-generators#types-that-contain-themselves). Update gen-gen and run it again. If it still happens, look for an override that calls the generator it belongs to.
+
 ### `FakerStrategy` has no effect
 
 gen-gen skips a strategy that it can't run, without a warning. Usually there's a type inside the function. See [Faker strategies](/docs/configuration#faker-strategies).

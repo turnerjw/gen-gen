@@ -11,7 +11,7 @@ priv fn part(code: u64) -> Option<Value> {
     let others = [call(i) for i in 0..FUNCTIONS if i != function]
     match (code - 1) / FUNCTIONS {
         0 => .Some(call(function))
-        1 => .Some(.List { item: call(function) })
+        1 => .Some(.List { kind: .Array, item: call(function) })
         2 => .Some(.Pick { values: others, none: .None })
         _ => .Some(.Pick { values: others, none: .Some("null") })
     }
@@ -23,16 +23,38 @@ priv fn body(first: u64, second: u64) -> Value {
     let fields: Vec<Field> = []
     if part(first) is .Some(value) { fields.push(Field { key: "a", value }) }
     if part(second) is .Some(value) { fields.push(Field { key: "b", value }) }
-    .Object { fields }
+    .Object { fields, cast: .None }
+}
+
+const ELEMENTS: u64 = 1 + 3 * FUNCTIONS
+
+/// An element of a tuple: a call or a list of calls, or a call that can be left out.
+priv fn element(code: u64) -> Option<Element> {
+    if code == 0 { return .None }
+    let value = call((code - 1) % FUNCTIONS)
+    match (code - 1) / FUNCTIONS {
+        0 => .Some(Element { value, required: true })
+        1 => .Some(Element { value: .List { kind: .Map, item: value }, required: true })
+        _ => .Some(Element { value, required: false })
+    }
+}
+
+/// A body with a tuple of up to two elements.
+priv fn tuple_body(first: u64, second: u64) -> Value {
+    let elements: Vec<Element> = []
+    if element(first) is .Some(e) { elements.push(e) }
+    if element(second) is .Some(e) { elements.push(e) }
+    .Object { fields: [Field { key: "a", value: .Tuple { elements } }], cast: .None }
 }
 
 /// The calls a value can make, and whether each is made inside a `Nested`.
 priv fn made(v: Value, nested: bool, mut out: Vec<(u64, bool)>) {
     match v {
-        .Code { .. } | .Endless { .. } | .Empty => {}
+        .Code { .. } | .Literal { .. } | .Endless { .. } | .Empty { .. } => {}
         .Call { to, .. } => out.push((to, nested))
-        .Object { fields } => { for f in fields { made(f.value, nested, mut out) } }
-        .List { item } => made(item, nested, mut out)
+        .Object { fields, .. } => { for f in fields { made(f.value, nested, mut out) } }
+        .Tuple { elements } => { for e in elements { made(e.value, nested, mut out) } }
+        .List { item, .. } => made(item, nested, mut out)
         .Maybe { value, .. } => made(value, nested, mut out)
         .Pick { values, .. } => { for m in values { made(m, nested, mut out) } }
         .Nested { value, end } => made(if nested { end } else { value }, true, mut out)
@@ -63,9 +85,10 @@ pub fn all_end(values: [Value]) -> bool {
 priv fn has_endless(v: Value) -> bool {
     match v {
         .Endless { .. } => true
-        .Code { .. } | .Call { .. } | .Empty => false
-        .Object { fields } => fields.any { f => has_endless(f.value) }
-        .List { item } => has_endless(item)
+        .Code { .. } | .Literal { .. } | .Call { .. } | .Empty { .. } => false
+        .Object { fields, .. } => fields.any { f => has_endless(f.value) }
+        .Tuple { elements } => elements.any { e => has_endless(e.value) }
+        .List { item, .. } => has_endless(item)
         .Maybe { value, .. } => has_endless(value)
         .Pick { values, .. } => values.any { m => has_endless(m) }
         .Nested { value, end } => has_endless(value) || has_endless(end)
@@ -99,14 +122,19 @@ priv fn call_bits(values: [Value]) -> u64 {
     bits
 }
 
-/// Every set of functions with bodies made of `part`s, and every way for them to call each other.
+/// Every set of functions with bodies made of `part`s, or of tuples, and every way for them to call
+/// each other.
 @derive(Copy)
-priv struct Calls { priv finished: bool }
+priv struct Calls { priv finished: bool, priv tuples: bool }
 
 impl verify.Model<Running, u64> for Calls {
     fn init(m: Self, mut out: Vec<Running>) {
         let bodies: Vec<Value> = []
-        for first in 0..PARTS { for second in first..PARTS { bodies.push(body(first, second)) } }
+        if m.tuples {
+            for first in 0..ELEMENTS { for second in 0..ELEMENTS { bodies.push(tuple_body(first, second)) } }
+        } else {
+            for first in 0..PARTS { for second in first..PARTS { bodies.push(body(first, second)) } }
+        }
         let seen: Set<u64> = Set.new()
         for a in bodies {
             for b in bodies {
@@ -136,10 +164,16 @@ impl verify.Model<Running, u64> for Calls {
 }
 
 test "three functions that call each other in any way end" {
-    verify.spec<Calls, Running, u64>(Calls { finished: true }).try_explore(.{ name: "calls" }).verdict.assert_proved()
+    verify.spec<Calls, Running, u64>(Calls { finished: true, tuples: false }).try_explore(.{ name: "calls" }).verdict.assert_proved()
+}
+
+test "three functions with tuples that call each other in any way end" {
+    verify.spec<Calls, Running, u64>(Calls { finished: true, tuples: true }).try_explore(.{ name: "tuples" }).verdict.assert_proved()
 }
 
 test "the same check catches functions that don't end" {
-    let found = verify.spec<Calls, Running, u64>(Calls { finished: false }).try_explore(.{ name: "0.2.0" })
-    verify.assert_all_break([verify.breaks("0.2.0", found.verdict, op: .Some("call"), kind: .Some(.Custom("endless")))])
+    for tuples in [false, true] {
+        let found = verify.spec<Calls, Running, u64>(Calls { finished: false, tuples }).try_explore(.{ name: "unfinished" })
+        verify.assert_all_break([verify.breaks("unfinished", found.verdict, op: .Some("call"), kind: .Some(.Custom("endless")))])
+    }
 }

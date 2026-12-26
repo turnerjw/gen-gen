@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import type {Member, MembersDescription, Primitive, Shape, TypeDescription} from "./core.js";
+import type {Element, Member, MembersDescription, Primitive, Shape, TypeDescription} from "./core.js";
 import {createTypeText} from "./type-text.js";
 
 /**
@@ -11,6 +11,7 @@ import {createTypeText} from "./type-text.js";
  * asks about it.
  */
 export class TypeReader {
+  readonly #program: ts.Program;
   readonly #checker: ts.TypeChecker;
   readonly #sourceFile: ts.SourceFile;
   readonly #warnIndexSignatures: boolean;
@@ -21,6 +22,7 @@ export class TypeReader {
 
   constructor(program: ts.Program, sourceFile: ts.SourceFile, warnIndexSignatures: boolean) {
     this.#warnIndexSignatures = warnIndexSignatures;
+    this.#program = program;
     this.#checker = program.getTypeChecker();
     this.#text = createTypeText(program, sourceFile);
     this.#sourceFile = sourceFile;
@@ -54,10 +56,13 @@ export class TypeReader {
     const type = this.#type(id);
     const hasIndex = (kind: ts.IndexKind): boolean =>
       this.#warnIndexSignatures && this.#checker.getIndexTypeOfType(type, kind) !== undefined;
+    const all = this.#checker.getPropertiesOfType(type);
+    const properties = this.#isInstance(type, all) ? [] : all.filter((property) => !hasInternalName(property));
     return {
       string_index: hasIndex(ts.IndexKind.String),
       number_index: hasIndex(ts.IndexKind.Number),
-      properties: this.#checker.getPropertiesOfType(type).map((property) => {
+      cast: properties.length < all.length ? this.#castText(type) : undefined,
+      properties: properties.map((property) => {
         const declaration = property.valueDeclaration ?? property.declarations?.[0] ?? this.#sourceFile;
         return {
           name: property.name,
@@ -68,6 +73,33 @@ export class TypeReader {
         };
       }),
     };
+  }
+
+  /**
+   * Whether a type's values are more than their fields, so that an object with those fields isn't one:
+   * those with a member such as `[Symbol.iterator]`, and TypeScript's own types that hold one, such as
+   * `URL` with its `searchParams`.
+   */
+  #isInstance(type: ts.Type, properties: ts.Symbol[]): boolean {
+    return (
+      properties.some(isNamedByJavaScriptSymbol) ||
+      (isBuiltIn(type, this.#program) &&
+        properties.some((property) =>
+          this.#checker
+            .getPropertiesOfType(this.#checker.getNonNullableType(this.#checker.getTypeOfSymbol(property)))
+            .some(isNamedByJavaScriptSymbol),
+        ))
+    );
+  }
+
+  /**
+   * What to cast a value to that lacks some of its type's members. A type without a name is written with
+   * all of its members, and `data-gen.ts` may not see the symbols of the user's that name them.
+   */
+  #castText(type: ts.Type): string {
+    const isNamed = type.aliasSymbol !== undefined || type.isClassOrInterface() || isReference(type);
+    const isWritable = this.#checker.getPropertiesOfType(type).every((property) => !hasInternalName(property) || isNamedByJavaScriptSymbol(property));
+    return isNamed || isWritable ? this.#text(type) : "never";
   }
 
   #type(id: number): ts.Type {
@@ -115,14 +147,28 @@ export class TypeReader {
     if (text === "string" || text === "number" || text === "boolean" || text === "bigint") {
       return {kind: "primitive", of: text};
     }
-    if (this.#checker.isArrayType(type) || this.#checker.isTupleType(type)) {
-      const reference = type as ts.TypeReference;
-      const isEmptyTuple =
-        this.#checker.isTupleType(type) && (reference.target as ts.TupleType).elementFlags.length === 0;
+    const argument = (index: number): ts.Type => this.#checker.getTypeArguments(type as ts.TypeReference)[index]!;
+    if (this.#checker.isArrayType(type)) {
+      return {kind: "array", item: this.#lazyId(() => argument(0))};
+    }
+    if (this.#checker.isTupleType(type)) {
+      const {elementFlags} = (type as ts.TypeReference).target as ts.TupleType;
       return {
-        kind: "array",
-        item: isEmptyTuple ? undefined : this.#lazyId(() => this.#checker.getTypeArguments(reference)[0]!),
+        kind: "tuple",
+        elements: elementFlags.map((flags, index): Element => {
+          if (flags & ts.ElementFlags.Optional) {
+            return {kind: "optional", ty: this.#lazyId(() => this.#withoutUndefined(argument(index)))};
+          }
+          return {kind: flags & ts.ElementFlags.Variable ? "rest" : "required", ty: this.#lazyId(() => argument(index))};
+        }),
       };
+    }
+    const collection = getCollectionKind(type, this.#program);
+    if (collection === "map") {
+      return {kind: "map", key: this.#lazyId(() => argument(0)), value: this.#lazyId(() => argument(1))};
+    }
+    if (collection === "set") {
+      return {kind: "set", item: this.#lazyId(() => argument(0))};
     }
     if (isDateType(type)) {
       return {kind: "date"};
@@ -134,6 +180,15 @@ export class TypeReader {
       return {kind: "unknown"};
     }
     return {kind: type.flags & ts.TypeFlags.Object ? "object" : "opaque"};
+  }
+
+  /**
+   * An optional element's type has the `undefined` that TypeScript adds to it, which
+   * `exactOptionalPropertyTypes` rejects as its value.
+   */
+  #withoutUndefined(type: ts.Type): ts.Type {
+    const present = type.isUnion() ? type.types.filter((member) => !(member.flags & ts.TypeFlags.Undefined)) : [type];
+    return present.length === 1 ? present[0]! : this.#checker.getNonNullableType(type);
   }
 
   #member(type: ts.Type): Member {
@@ -321,6 +376,46 @@ function isOptionalProperty(symbol: ts.Symbol): boolean {
   return (symbol.flags & ts.SymbolFlags.Optional) !== 0;
 }
 
-function isDateType(type: ts.Type): boolean {
+export function isDateType(type: ts.Type): boolean {
   return type.symbol?.getName() === "Date";
+}
+
+function isReference(type: ts.Type): boolean {
+  return ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0;
+}
+
+/** Whether TypeScript's own declaration files declare the type's name. */
+function isBuiltIn(type: ts.Type, program: ts.Program): boolean {
+  const symbol = type.symbol as ts.Symbol | undefined;
+  return (
+    symbol !== undefined &&
+    (symbol.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.Class)) !== 0 &&
+    (symbol.declarations ?? []).some((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()))
+  );
+}
+
+/** Tells JavaScript's own Maps and Sets from other types, such as a user's own `Map`. */
+export function getCollectionKind(type: ts.Type, program: ts.Program): "map" | "set" | undefined {
+  const kind = /^(?:Readonly)?(Map|Set)$/.exec(type.symbol?.getName() ?? "")?.[1];
+  return kind && isBuiltIn(type, program) ? (kind === "Map" ? "map" : "set") : undefined;
+}
+
+/**
+ * Whether TypeScript made up the property's name: `__@brand@42` for `[brand]`, or `__#1@#key` for
+ * `#key`. The number depends on the whole program. A name that starts so in the source has another
+ * underscore here.
+ */
+function hasInternalName(property: ts.Symbol): boolean {
+  return /^__[@#]/.test(property.escapedName as string);
+}
+
+/** Whether a property's name is one of JavaScript's own symbols, such as `[Symbol.iterator]`. */
+function isNamedByJavaScriptSymbol(property: ts.Symbol): boolean {
+  return (
+    hasInternalName(property) &&
+    (property.declarations ?? []).some((declaration) => {
+      const name = ts.getNameOfDeclaration(declaration);
+      return name !== undefined && ts.isComputedPropertyName(name) && name.expression.getText().startsWith("Symbol.");
+    })
+  );
 }

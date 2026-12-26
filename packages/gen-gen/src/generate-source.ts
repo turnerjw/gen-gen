@@ -1,7 +1,7 @@
 import ts from "typescript";
 
 import {runCore, type CoreRequest, type Rule, type Site} from "./core.js";
-import {TypeReader, hasGenGenIgnoreTag} from "./type-reader.js";
+import {TypeReader, getCollectionKind, hasGenGenIgnoreTag, isDateType} from "./type-reader.js";
 
 export type FakerOverrideInput = string | ((faker: typeof import("@faker-js/faker").faker) => unknown);
 export type FakerStrategyResult = FakerOverrideInput;
@@ -112,7 +112,7 @@ function readInputFile(
   const config = collectGenGenConfig(sourceFile);
   const policy = resolvePropertyPolicy(config);
   const reader = new TypeReader(program, sourceFile, policy.indexSignatures === "warn");
-  const targets = collectImportedTargets(sourceFile, checker, reader, warnings);
+  const targets = collectImportedTargets(sourceFile, program, reader, warnings);
 
   const concreteGenericNodes = collectConcreteGenericNodes(sourceFile);
   for (const node of concreteGenericNodes) {
@@ -123,7 +123,7 @@ function readInputFile(
       continue;
     }
 
-    if (!isGeneratableRootType(type, checker)) {
+    if (!isGeneratableRootType(type, program)) {
       warnings.push(`Skipped ConcreteGenerics entry \"${typeText}\": only object types are supported for generators.`);
       continue;
     }
@@ -193,10 +193,11 @@ function collectGenGenConfig(sourceFile: ts.SourceFile): Partial<GenGenConfigOpt
 
 function collectImportedTargets(
   sourceFile: ts.SourceFile,
-  checker: ts.TypeChecker,
+  program: ts.Program,
   reader: TypeReader,
   warnings: string[],
 ): CoreRequest["targets"] {
+  const checker = program.getTypeChecker();
   const targets: CoreRequest["targets"] = [];
 
   for (const statement of sourceFile.statements) {
@@ -228,7 +229,7 @@ function collectImportedTargets(
         }
 
         const resolvedType = checker.getDeclaredTypeOfSymbol(resolvedSymbol);
-        if (!isGeneratableRootType(resolvedType, checker)) {
+        if (!isGeneratableRootType(resolvedType, program)) {
           warnings.push(`Skipped imported type \"${element.name.text}\": only object types are supported for generators.`);
           continue;
         }
@@ -509,29 +510,30 @@ function isGenericDeclaration(symbol: ts.Symbol): boolean {
 }
 
 /** Whether a type can have its own generator. */
-export function isGeneratableRootType(type: ts.Type, checker: ts.TypeChecker): boolean {
+export function isGeneratableRootType(type: ts.Type, program: ts.Program): boolean {
+  return !isDateType(type) && isObjectType(type, program);
+}
+
+function isObjectType(type: ts.Type, program: ts.Program): boolean {
   if ((type.flags & ts.TypeFlags.Union) !== 0) {
     const union = type as ts.UnionType;
     const concrete = union.types.filter(
       (member) => (member.flags & ts.TypeFlags.Null) === 0 && (member.flags & ts.TypeFlags.Undefined) === 0,
     );
-    return concrete.length > 0 && concrete.every((member) => isGeneratableRootType(member, checker));
+    return concrete.length > 0 && concrete.every((member) => isObjectType(member, program));
   }
 
   if ((type.flags & ts.TypeFlags.Intersection) !== 0) {
     const intersection = type as ts.IntersectionType;
-    return intersection.types.every((member) => isGeneratableRootType(member, checker));
+    return intersection.types.every((member) => isObjectType(member, program));
   }
 
   if ((type.flags & ts.TypeFlags.Object) === 0) {
     return false;
   }
 
-  if (checker.isArrayType(type) || checker.isTupleType(type)) {
-    return false;
-  }
-
-  return true;
+  const checker = program.getTypeChecker();
+  return !checker.isArrayType(type) && !checker.isTupleType(type) && !getCollectionKind(type, program);
 }
 
 function isIgnoredType(type: ts.Type): boolean {

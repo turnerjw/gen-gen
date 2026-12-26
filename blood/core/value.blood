@@ -8,16 +8,20 @@ namespace gengen.value;
 pub enum Value {
     /// Code that calls no generated function.
     Code { text: str }
+    /// A literal. TypeScript widens its type where nothing around it says what to expect.
+    Literal { text: str }
     /// The generated function with this number, for the type written `text`.
     Call { to: u64, text: str }
     /// Where a type would contain itself forever, so no value fits. It becomes `{} as T` if there is
     /// no way around it. The emitter numbers the ones it may still go on with.
     Endless { text: str, cut: Option<u64> }
-    Object { fields: Vec<Field> }
-    /// One to three items.
-    List { item: Value }
+    /// `cast` is the type to cast it to, if the fields alone don't make one.
+    Object { fields: Vec<Field>, cast: Option<str> }
+    Tuple { elements: Vec<Element> }
+    /// One to three items. Those of a `Map` are tuples of a key and a value.
+    List { kind: ListKind, item: Value }
     /// A list without items.
-    Empty
+    Empty { kind: ListKind }
     /// The value or `none`, which is `null` or `undefined`.
     Maybe { value: Value, none: str }
     /// One of the values. The type may allow `none` too, but it is written only where nothing else ends.
@@ -31,6 +35,16 @@ pub struct Field {
     pub key: str
     pub value: Value
 }
+
+@derive(Eq)
+pub struct Element {
+    pub value: Value
+    /// Whether the type has no values without it.
+    pub required: bool
+}
+
+@derive(Copy, Eq)
+pub enum ListKind { Array, Map, Set }
 
 /// How many calls deep the shortest value of a type without a finite one is.
 const NEVER: u64 = std.u64.MAX
@@ -67,12 +81,17 @@ priv fn shortest_heights(values: [Value]) -> Vec<u64> {
 
 priv fn height(v: Value, heights: [u64]) -> u64 {
     match v {
-        .Code { .. } | .List { .. } | .Empty | .Maybe { .. } => 0
+        .Code { .. } | .Literal { .. } | .List { .. } | .Empty { .. } | .Maybe { .. } => 0
         .Endless { .. } => NEVER
         .Call { to, .. } => if heights[to] == NEVER { NEVER } else { heights[to] + 1 }
-        .Object { fields } => {
+        .Object { fields, .. } => {
             let most: u64 = 0
             for f in fields { most = std.num.max(most, height(f.value, heights)) }
+            most
+        }
+        .Tuple { elements } => {
+            let most: u64 = 0
+            for e in elements { if e.required { most = std.num.max(most, height(e.value, heights)) } }
             most
         }
         .Pick { values, none } => if none is .Some(_) { 0 } else { least_height(values, heights) }
@@ -86,13 +105,31 @@ priv fn least_height(values: [Value], heights: [u64]) -> u64 {
     least
 }
 
+/// The elements without the ones to leave out. Those keep their places only if every later one that
+/// can go goes too.
+priv fn without(elements: [Element], leave_out: (Value) -> bool) -> Vec<Element> {
+    let kept: Vec<Element> = []
+    let ended = false
+    for e in elements {
+        if !e.required && (ended || leave_out(e.value)) { ended = true } else { kept.push(e.clone()) }
+    }
+    kept
+}
+
 /// The value without the lists and choices that could only hold something endless.
 priv fn without_endless(v: Value, heights: [u64]) -> Value {
     match v {
-        .Object { fields } => .Object { fields: [Field { key: f.key.clone(), value: without_endless(f.value, heights) } for f in fields] }
-        .List { item } => {
-            if height(item, heights) == NEVER { return .Empty }
-            .List { item: without_endless(item, heights) }
+        .Object { fields, cast } => .Object {
+            fields: [Field { key: f.key.clone(), value: without_endless(f.value, heights) } for f in fields],
+            cast: cast.clone(),
+        }
+        .Tuple { elements } => {
+            let finite = without(elements) { m => height(m, heights) == NEVER }
+            .Tuple { elements: [Element { value: without_endless(e.value, heights), required: e.required } for e in finite] }
+        }
+        .List { kind, item } => {
+            if height(item, heights) == NEVER { return .Empty { kind } }
+            .List { kind, item: without_endless(item, heights) }
         }
         .Maybe { value, none } => {
             if height(value, heights) == NEVER { return .Code { text: none.clone() } }
@@ -105,7 +142,7 @@ priv fn without_endless(v: Value, heights: [u64]) -> Value {
             if none is .Some(text) { return .Code { text: text.clone() } }
             .Pick { values: [without_endless(m, heights) for m in values], none: .None }
         }
-        .Code { .. } | .Call { .. } | .Endless { .. } | .Empty | .Nested { .. } => v.clone()
+        .Code { .. } | .Literal { .. } | .Call { .. } | .Endless { .. } | .Empty { .. } | .Nested { .. } => v.clone()
     }
 }
 
@@ -128,10 +165,11 @@ priv fn callers_of(values: [Value]) -> Vec<Vec<u64>> {
 
 priv fn push_calls(v: Value, mut out: Vec<u64>) {
     match v {
-        .Code { .. } | .Endless { .. } | .Empty => {}
+        .Code { .. } | .Literal { .. } | .Endless { .. } | .Empty { .. } => {}
         .Call { to, .. } => out.push(to)
-        .Object { fields } => { for f in fields { push_calls(f.value, mut out) } }
-        .List { item } => push_calls(item, mut out)
+        .Object { fields, .. } => { for f in fields { push_calls(f.value, mut out) } }
+        .Tuple { elements } => { for e in elements { push_calls(e.value, mut out) } }
+        .List { item, .. } => push_calls(item, mut out)
         .Maybe { value, .. } => push_calls(value, mut out)
         .Pick { values, .. } => { for m in values { push_calls(m, mut out) } }
         .Nested { value, end } => {
@@ -155,13 +193,16 @@ priv fn leading_to(callers: [Vec<u64>], function: u64) -> Vec<bool> {
     leads
 }
 
-/// The value with an end for each list and choice that leads back to its own function. `back` tells
-/// which functions do. Only the outermost ones need it, as everything inside is nested already.
+/// The value with an end for each list, tuple and choice that leads back to its own function. `back`
+/// tells which functions do. Only the outermost ones need it, as everything inside is nested already.
 priv fn nest(v: Value, back: [bool], heights: [u64]) -> Value {
     match v {
-        .Code { .. } | .Endless { .. } | .Empty | .Nested { .. } => v.clone()
-        .Object { fields } => .Object { fields: [Field { key: f.key.clone(), value: nest(f.value, back, heights) } for f in fields] }
-        .Call { .. } | .List { .. } | .Maybe { .. } | .Pick { .. } => {
+        .Code { .. } | .Literal { .. } | .Endless { .. } | .Empty { .. } | .Nested { .. } => v.clone()
+        .Object { fields, cast } => .Object {
+            fields: [Field { key: f.key.clone(), value: nest(f.value, back, heights) } for f in fields],
+            cast: cast.clone(),
+        }
+        .Call { .. } | .Tuple { .. } | .List { .. } | .Maybe { .. } | .Pick { .. } => {
             let end = shortest(v, back, heights)
             if end == v { v.clone() } else { .Nested { value: v.clone(), end } }
         }
@@ -171,10 +212,17 @@ priv fn nest(v: Value, back: [bool], heights: [u64]) -> Value {
 /// The value with every way back to its own function cut short.
 priv fn shortest(v: Value, back: [bool], heights: [u64]) -> Value {
     match v {
-        .Code { .. } | .Endless { .. } | .Empty | .Nested { .. } => v.clone()
+        .Code { .. } | .Literal { .. } | .Endless { .. } | .Empty { .. } | .Nested { .. } => v.clone()
         .Call { to, text } => if back[to] && heights[to] == NEVER { .Endless { text: text.clone(), cut: .None } } else { v.clone() }
-        .Object { fields } => .Object { fields: [Field { key: f.key.clone(), value: shortest(f.value, back, heights) } for f in fields] }
-        .List { .. } => if leads_back(v, back) { .Empty } else { v.clone() }
+        .Object { fields, cast } => .Object {
+            fields: [Field { key: f.key.clone(), value: shortest(f.value, back, heights) } for f in fields],
+            cast: cast.clone(),
+        }
+        .Tuple { elements } => {
+            let ahead = without(elements) { m => leads_back(m, back) }
+            .Tuple { elements: [Element { value: shortest(e.value, back, heights), required: e.required } for e in ahead] }
+        }
+        .List { kind, .. } => if leads_back(v, back) { .Empty { kind } } else { v.clone() }
         .Maybe { none, .. } => if leads_back(v, back) { .Code { text: none.clone() } } else { v.clone() }
         .Pick { values, none } => {
             if !leads_back(v, back) { return v.clone() }
@@ -216,43 +264,81 @@ function __genGenNested<T, E>(value: () => T, end: () => E): T | E {
 pub fn Value.needs_helper(v: Value) -> bool {
     match v {
         .Nested { .. } => true
-        .Object { fields } => {
+        .Object { fields, .. } => {
             for f in fields { if f.value.needs_helper() { return true } }
             false
         }
-        // Nothing inside a list or a choice is nested unless all of it is.
-        .Code { .. } | .Call { .. } | .Endless { .. } | .List { .. } | .Empty | .Maybe { .. } | .Pick { .. } => false
+        // Nothing inside a list, a tuple or a choice is nested unless all of it is.
+        .Code { .. } | .Literal { .. } | .Call { .. } | .Endless { .. } => false
+        .Tuple { .. } | .List { .. } | .Empty { .. } | .Maybe { .. } | .Pick { .. } => false
     }
 }
 
 /// The value as TypeScript, given the functions' names.
-pub fn Value.code(v: Value, names: [str]) -> str { code(v, names, false) }
+pub fn Value.code(v: Value, names: [str]) -> str { code(v, names, Place {}) }
 
-/// `picked` is true inside the choices of `arrayElement`. It infers them as constants, which makes
-/// `[]` a `readonly []` that doesn't always fit the type.
-priv fn code(v: Value, names: [str], picked: bool) -> str {
+/// Where a value is written, which decides what TypeScript infers its type from.
+@derive(Copy)
+priv struct Place {
+    /// Among the choices of `arrayElement`. It infers them as constants, which makes `[]` a
+    /// `readonly []` that doesn't always fit the type.
+    picked: bool = false
+    /// In a function below a choice. TypeScript may expect the type of another choice here, so it
+    /// doesn't see that `[a, b]` is a tuple.
+    lost: bool = false
+    /// In a tuple, `Map` or `Set` that is lost, whose literals need `as const` to keep their types.
+    exact: bool = false
+}
+
+/// The place inside a function that is written in this one.
+priv fn Place.below(p: Place) -> Place { Place { picked: false, lost: p.lost || p.picked, exact: p.exact } }
+
+priv fn code(v: Value, names: [str], at: Place) -> str {
     match v {
         .Code { text } => text.clone()
+        .Literal { text } => if at.exact && !at.picked { "${text} as const" } else { text.clone() }
         .Call { to, .. } => "${names[to]}()"
         .Endless { text, .. } => "{} as ${text}"
-        .Object { fields } => {
+        .Object { fields, cast } => {
             let out = "{"
-            for f in fields { out.push("\n  ${f.key}: ${gengen.emit.indent(code(f.value, names, picked))},") }
+            for f in fields { out.push("\n  ${f.key}: ${gengen.emit.indent(code(f.value, names, at))},") }
             out.push("\n}")
+            if cast is .Some(text) { out.push(" as unknown as ${text}") }
             out
         }
-        .List { item } => "Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, ${arrow(item, names)})"
-        .Empty => if picked { "Array.from([])" } else { "[]" }
-        .Maybe { value, none } => "faker.datatype.boolean() ? ${code(value, names, picked)} : ${none}"
-        .Pick { values, .. } => pick([code(m, names, true) for m in values])
-        .Nested { value, end } => "__genGenNested(${arrow(value, names)}, ${arrow(end, names)})"
+        .Tuple { elements } => {
+            let inside = Place { picked: at.picked || at.lost, lost: at.lost, exact: at.picked || at.lost }
+            let list = std.text.join([code(e.value, names, inside) for e in elements], ", ")
+            if at.lost { "__genGenTuple(${list})" } else { "[${list}]" }
+        }
+        .List { kind, item } => {
+            let inside = at.below()
+            if kind != .Array { inside.exact = inside.lost }
+            wrapped(kind, "Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, ${arrow(item, names, inside)})")
+        }
+        .Empty { kind } => if kind == .Array { if at.picked { "Array.from([])" } else { "[]" } } else { wrapped(kind, "") }
+        .Maybe { value, none } => "faker.datatype.boolean() ? ${code(value, names, at)} : ${none}"
+        .Pick { values, .. } => pick([code(m, names, Place { picked: true, ..at }) for m in values])
+        .Nested { value, end } => "__genGenNested(${arrow(value, names, at.below())}, ${arrow(end, names, at.below())})"
     }
 }
 
-priv fn arrow(v: Value, names: [str]) -> str {
-    let body = code(v, names, false)
+priv fn wrapped(kind: ListKind, items: str) -> str {
+    match kind { .Array => items.clone(), .Map => "new Map(${items})", .Set => "new Set(${items})" }
+}
+
+priv fn arrow(v: Value, names: [str], at: Place) -> str {
+    let body = code(v, names, at)
     // After an arrow, JavaScript reads a brace as the start of the function's body.
     if body.trim().starts_with("{") { "() => (${body})" } else { "() => ${body}" }
 }
+
+/// What a tuple is written as a call to where TypeScript can't tell that it is one.
+pub const TUPLE_HELPER: str = """
+/** Returns its arguments as a tuple, where TypeScript would take `[a, b]` for an array. */
+function __genGenTuple<const T extends unknown[]>(...elements: T): T {
+  return elements;
+}
+"""
 
 pub fn pick(values: Vec<str>) -> str { "faker.helpers.arrayElement([${std.text.join(values, ", ")}])" }

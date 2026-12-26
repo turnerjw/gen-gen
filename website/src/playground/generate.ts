@@ -143,7 +143,7 @@ function listNotImported(program: ts.Program): string[] {
             !declaration.typeParameters?.length,
         ) &&
         !declarations.some((declaration) => hasGenGenIgnoreTag(declaration)) &&
-        isGeneratableRootType(checker.getDeclaredTypeOfSymbol(symbol), checker)
+        isGeneratableRootType(checker.getDeclaredTypeOfSymbol(symbol), program)
       );
     })
     .map((symbol) => symbol.name);

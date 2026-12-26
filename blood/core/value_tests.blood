@@ -29,7 +29,7 @@ priv fn body(first: u64, second: u64) -> Value {
 /// The calls a value can make, and whether each is made inside a `Nested`.
 priv fn made(v: Value, nested: bool, mut out: Vec<(u64, bool)>) {
     match v {
-        .Code { .. } | .Endless { .. } => {}
+        .Code { .. } | .Endless { .. } | .Empty => {}
         .Call { to, .. } => out.push((to, nested))
         .Object { fields } => { for f in fields { made(f.value, nested, mut out) } }
         .List { item } => made(item, nested, mut out)
@@ -63,7 +63,7 @@ pub fn all_end(values: [Value]) -> bool {
 priv fn has_endless(v: Value) -> bool {
     match v {
         .Endless { .. } => true
-        .Code { .. } | .Call { .. } => false
+        .Code { .. } | .Call { .. } | .Empty => false
         .Object { fields } => fields.any { f => has_endless(f.value) }
         .List { item } => has_endless(item)
         .Maybe { value, .. } => has_endless(value)

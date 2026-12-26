@@ -16,6 +16,8 @@ pub enum Value {
     Object { fields: Vec<Field> }
     /// One to three items.
     List { item: Value }
+    /// A list without items.
+    Empty
     /// The value or `none`, which is `null` or `undefined`.
     Maybe { value: Value, none: str }
     /// One of the values. The type may allow `none` too, but it is written only where nothing else ends.
@@ -65,7 +67,7 @@ priv fn shortest_heights(values: [Value]) -> Vec<u64> {
 
 priv fn height(v: Value, heights: [u64]) -> u64 {
     match v {
-        .Code { .. } | .List { .. } | .Maybe { .. } => 0
+        .Code { .. } | .List { .. } | .Empty | .Maybe { .. } => 0
         .Endless { .. } => NEVER
         .Call { to, .. } => if heights[to] == NEVER { NEVER } else { heights[to] + 1 }
         .Object { fields } => {
@@ -89,7 +91,7 @@ priv fn without_endless(v: Value, heights: [u64]) -> Value {
     match v {
         .Object { fields } => .Object { fields: [Field { key: f.key.clone(), value: without_endless(f.value, heights) } for f in fields] }
         .List { item } => {
-            if height(item, heights) == NEVER { return empty_list() }
+            if height(item, heights) == NEVER { return .Empty }
             .List { item: without_endless(item, heights) }
         }
         .Maybe { value, none } => {
@@ -103,11 +105,9 @@ priv fn without_endless(v: Value, heights: [u64]) -> Value {
             if none is .Some(text) { return .Code { text: text.clone() } }
             .Pick { values: [without_endless(m, heights) for m in values], none: .None }
         }
-        .Code { .. } | .Call { .. } | .Endless { .. } | .Nested { .. } => v.clone()
+        .Code { .. } | .Call { .. } | .Endless { .. } | .Empty | .Nested { .. } => v.clone()
     }
 }
-
-priv fn empty_list() -> Value { .Code { text: "[]" } }
 
 priv fn one_of(move values: Vec<Value>, none: Option<str>) -> Value {
     if values.len() > 1 { return .Pick { values, none: none.clone() } }
@@ -128,7 +128,7 @@ priv fn callers_of(values: [Value]) -> Vec<Vec<u64>> {
 
 priv fn push_calls(v: Value, mut out: Vec<u64>) {
     match v {
-        .Code { .. } | .Endless { .. } => {}
+        .Code { .. } | .Endless { .. } | .Empty => {}
         .Call { to, .. } => out.push(to)
         .Object { fields } => { for f in fields { push_calls(f.value, mut out) } }
         .List { item } => push_calls(item, mut out)
@@ -159,7 +159,7 @@ priv fn leading_to(callers: [Vec<u64>], function: u64) -> Vec<bool> {
 /// which functions do. Only the outermost ones need it, as everything inside is nested already.
 priv fn nest(v: Value, back: [bool], heights: [u64]) -> Value {
     match v {
-        .Code { .. } | .Endless { .. } | .Nested { .. } => v.clone()
+        .Code { .. } | .Endless { .. } | .Empty | .Nested { .. } => v.clone()
         .Object { fields } => .Object { fields: [Field { key: f.key.clone(), value: nest(f.value, back, heights) } for f in fields] }
         .Call { .. } | .List { .. } | .Maybe { .. } | .Pick { .. } => {
             let end = shortest(v, back, heights)
@@ -171,10 +171,10 @@ priv fn nest(v: Value, back: [bool], heights: [u64]) -> Value {
 /// The value with every way back to its own function cut short.
 priv fn shortest(v: Value, back: [bool], heights: [u64]) -> Value {
     match v {
-        .Code { .. } | .Endless { .. } | .Nested { .. } => v.clone()
+        .Code { .. } | .Endless { .. } | .Empty | .Nested { .. } => v.clone()
         .Call { to, text } => if back[to] && heights[to] == NEVER { .Endless { text: text.clone(), cut: .None } } else { v.clone() }
         .Object { fields } => .Object { fields: [Field { key: f.key.clone(), value: shortest(f.value, back, heights) } for f in fields] }
-        .List { .. } => if leads_back(v, back) { empty_list() } else { v.clone() }
+        .List { .. } => if leads_back(v, back) { .Empty } else { v.clone() }
         .Maybe { none, .. } => if leads_back(v, back) { .Code { text: none.clone() } } else { v.clone() }
         .Pick { values, none } => {
             if !leads_back(v, back) { return v.clone() }
@@ -221,35 +221,38 @@ pub fn Value.needs_helper(v: Value) -> bool {
             false
         }
         // Nothing inside a list or a choice is nested unless all of it is.
-        .Code { .. } | .Call { .. } | .Endless { .. } | .List { .. } | .Maybe { .. } | .Pick { .. } => false
+        .Code { .. } | .Call { .. } | .Endless { .. } | .List { .. } | .Empty | .Maybe { .. } | .Pick { .. } => false
     }
 }
 
 /// The value as TypeScript, given the functions' names.
-pub fn Value.code(v: Value, names: [str]) -> str {
+pub fn Value.code(v: Value, names: [str]) -> str { code(v, names, false) }
+
+/// `picked` is true inside the choices of `arrayElement`. It infers them as constants, which makes
+/// `[]` a `readonly []` that doesn't always fit the type.
+priv fn code(v: Value, names: [str], picked: bool) -> str {
     match v {
         .Code { text } => text.clone()
         .Call { to, .. } => "${names[to]}()"
         .Endless { text, .. } => "{} as ${text}"
         .Object { fields } => {
             let out = "{"
-            for f in fields { out.push("\n  ${f.key}: ${indent(f.value.code(names))},") }
+            for f in fields { out.push("\n  ${f.key}: ${gengen.emit.indent(code(f.value, names, picked))},") }
             out.push("\n}")
             out
         }
         .List { item } => "Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, ${arrow(item, names)})"
-        .Maybe { value, none } => "faker.datatype.boolean() ? ${value.code(names)} : ${none}"
-        .Pick { values, .. } => pick([m.code(names) for m in values])
+        .Empty => if picked { "Array.from([])" } else { "[]" }
+        .Maybe { value, none } => "faker.datatype.boolean() ? ${code(value, names, picked)} : ${none}"
+        .Pick { values, .. } => pick([code(m, names, true) for m in values])
         .Nested { value, end } => "__genGenNested(${arrow(value, names)}, ${arrow(end, names)})"
     }
 }
 
 priv fn arrow(v: Value, names: [str]) -> str {
-    let body = v.code(names)
+    let body = code(v, names, false)
     // After an arrow, JavaScript reads a brace as the start of the function's body.
     if body.trim().starts_with("{") { "() => (${body})" } else { "() => ${body}" }
 }
 
 pub fn pick(values: Vec<str>) -> str { "faker.helpers.arrayElement([${std.text.join(values, ", ")}])" }
-
-pub fn indent(s: str) -> str { s.replace("\n", "\n  ") }

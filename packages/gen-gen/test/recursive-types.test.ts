@@ -193,6 +193,16 @@ const FakerOverrides = {"Node.id": () => nextId()};`,
     expect(functions.generateNode!().children.length).toBeGreaterThan(0);
   });
 
+  test("an empty list inside nested choices still fits its type", async () => {
+    const {code, file} = await build(
+      `export interface Leaf { a: string }\ninterface Item { q: Leaf | Item[] }
+export interface Holder { p?: number[] | (Leaf | Item[])[] }`,
+      "Leaf, Holder",
+    );
+    expect(code).toContain("Array.from([])");
+    expect(typeErrors([file])).toEqual([]);
+  });
+
   test("files without cycles get no helper", async () => {
     const types = "export interface Leaf { id: string }\nexport interface Node { id: string; children: Node[]; leaf: Leaf }";
     expect((await build(types, "Leaf")).code).not.toContain("Nested");
@@ -206,7 +216,7 @@ const FakerOverrides = {"Node.id": () => nextId()};`,
   test("a type that contains itself through arrays alone ends in an empty array", async () => {
     const {code} = await build("export type Json = string | Json[];\nexport interface Doc { body: Json }\n", "Doc");
     expect(code).toContain(
-      "body: faker.helpers.arrayElement([faker.word.noun(), Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, () => faker.helpers.arrayElement([faker.word.noun(), []]))]),",
+      "body: faker.helpers.arrayElement([faker.word.noun(), Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, () => faker.helpers.arrayElement([faker.word.noun(), Array.from([])]))]),",
     );
   });
 });

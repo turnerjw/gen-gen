@@ -13,7 +13,7 @@ export type WorkerResponse =
 
 // Everything `lib.esnext.full.d.ts` refers to, which is what the CLI loads.
 const libFiles = import.meta.glob<string>(
-  ["/node_modules/typescript/lib/lib.*.d.ts", "!**/lib.webworker{,.iterable,.asynciterable}.d.ts"],
+  ["@typescript-lib/lib.*.d.ts", "!**/lib.webworker{,.iterable,.asynciterable}.d.ts"],
   {query: "?raw", import: "default", eager: true},
 );
 

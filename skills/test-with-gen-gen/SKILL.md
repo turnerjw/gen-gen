@@ -55,21 +55,18 @@ test("applies discount to orders over $100", () => {
 const user = generateUser({ role: "admin", email: "test@example.com" });
 ```
 
-**Nested (deep merge, enabled by default):**
+**Callback helpers** for nested objects and array items. There is one helper per property that holds an object, and each takes a callback of its own:
 ```ts
-const draft = generateCheckoutDraft({
-  shipping: { address: { city: "Portland" } },
-});
+const draft = generateCheckoutDraft(({ generateShipping, generateItemsItems }) => ({
+  shipping: generateShipping(({ generateAddress }) => ({
+    address: generateAddress({ city: "Portland" }),
+  })),
+  items: generateItemsItems(3),
+}));
 // shipping.address.line1, postalCode, etc. remain random
 ```
 
-**Callback helpers** for nested objects and array items:
-```ts
-const draft = generateCheckoutDraft((helpers) => ({
-  shipping: { address: helpers.generateAddress({ city: "Portland" }) },
-  items: helpers.generateItemsItems(3),
-}));
-```
+Don't pass a partial nested object, such as `{ shipping: { address: { city: "Portland" } } }`. It merges at runtime, but overrides are typed as `Partial<T>`, so TypeScript reports the missing fields.
 
 **Pinning union/enum values:**
 ```ts

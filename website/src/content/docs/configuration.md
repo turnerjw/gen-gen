@@ -10,7 +10,7 @@ gen-gen is configured entirely inside your `data-gen.ts` file. There are no sepa
 
 Override the default Faker expression for specific properties by declaring a `FakerOverrides` variable. Keys are dot-separated paths that match properties during generation.
 
-gen-gen emits a `TypedFakerOverrides` type into your file that provides autocomplete for valid override keys. You should always type your `FakerOverrides` variable with it:
+gen-gen writes a `TypedFakerOverrides` type into your file, which completes the keys that exist. It's there after the first run. Give it to your `FakerOverrides` variable:
 
 ```ts
 const FakerOverrides: TypedFakerOverrides = {
@@ -20,13 +20,15 @@ const FakerOverrides: TypedFakerOverrides = {
 };
 ```
 
+A type annotation and `as const` both work. gen-gen doesn't read an object with `satisfies`.
+
 ### Key matching
 
 Keys are matched in priority order (first match wins):
 
-1. `TypeName.property.nested.path` -- full path from root type
-2. `property.nested.path` -- path without the type prefix
-3. `propertyName` -- just the leaf property name
+1. `TypeName.property.nested.path`: full path from root type
+2. `property.nested.path`: path without the type prefix
+3. `propertyName`: just the leaf property name
 4. Declared type text (the literal type annotation on the property)
 5. Type alias name (if the type is a named alias)
 6. Resolved type text
@@ -37,28 +39,28 @@ All matching is **case-insensitive** and whitespace is stripped.
 
 Override values can be:
 
-- **Arrow functions with no parameters** -- the body is inlined directly:
+- **Arrow functions with no parameters**: the body is inlined directly:
   ```ts
   "User.id": () => faker.string.uuid()
   // Generated: id: faker.string.uuid()
   ```
 
-- **Arrow functions with a `faker` parameter** -- called with the faker instance:
+- **Arrow functions with a `faker` parameter**: called with the faker instance:
   ```ts
   "User.id": (faker) => faker.string.uuid()
   // Generated: id: ((faker) => faker.string.uuid())(faker)
   ```
 
-- **Property access expressions** -- called automatically:
+- **Property access expressions**: called automatically:
   ```ts
   "User.id": faker.string.uuid
   // Generated: id: faker.string.uuid()
   ```
 
-- **String expressions** -- inserted as raw code:
+- **Anything else**: inserted as you wrote it, quotes included:
   ```ts
-  "User.age": "42"
-  // Generated: age: 42
+  "User.role": "admin"
+  // Generated: role: "admin"
   ```
 
 ### Unused override warnings
@@ -70,7 +72,11 @@ If an override key doesn't match any property during generation, gen-gen emits a
 For project-wide conventions that go beyond individual property overrides, define a `FakerStrategy` function. It runs as a fallback for every property that doesn't have a direct `FakerOverrides` match.
 
 ```ts
-const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | undefined => {
+type Strategy = (
+  context: import("@trnr/gen-gen").FakerStrategyContext,
+) => import("@trnr/gen-gen").FakerStrategyResult | undefined;
+
+const FakerStrategy: Strategy = (context) => {
   // Use semantic faker methods for known patterns
   if (context.propertyName === "email") {
     return () => faker.internet.email();
@@ -82,6 +88,11 @@ const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | und
   return undefined;
 };
 ```
+
+gen-gen runs this function on its own while it generates, which has two consequences:
+
+- **The function must be plain JavaScript.** Put its types on the variable, as above. If there's a type inside the function, such as `(context: FakerStrategyContext) =>`, gen-gen skips the whole strategy without a warning.
+- **It can't use anything outside itself**, such as a helper function or an imported value. Generation then fails with an error like `isEmail is not defined`. The functions it returns can, because gen-gen only copies their code.
 
 ### FakerStrategyContext
 
@@ -101,9 +112,9 @@ The callback receives a context object with these fields:
 
 Return one of:
 
-- `undefined` -- skip, use default behavior
-- A string expression (inserted as raw code)
-- An arrow function (same semantics as FakerOverrides values, e.g., `() => faker.string.uuid()`)
+- `undefined`: skip, use default behavior
+- A string, inserted as code: `"faker.internet.email()"` generates `faker.internet.email()`
+- A function, which works as it does in `FakerOverrides`: `() => faker.string.uuid()`
 
 ### Priority order
 
@@ -118,14 +129,14 @@ Return one of:
 Control generator behavior with a `GenGenConfig` variable:
 
 ```ts
-import type { GenGenConfigOptions } from "@trnr/gen-gen";
-
-const GenGenConfig: GenGenConfigOptions = {
+const GenGenConfig = {
   deepMerge: true,
   optionalProperties: "include",
   indexSignatures: "ignore",
-};
+} as const;
 ```
+
+To have TypeScript check the options, annotate the variable with `import("@trnr/gen-gen").GenGenConfigOptions`. Don't use `import type` for that: gen-gen writes a generator for every object type you import that way.
 
 ### Options
 
@@ -137,14 +148,16 @@ const GenGenConfig: GenGenConfigOptions = {
 
 ### Deep merge behavior
 
-With `deepMerge: true` (the default), you can override deeply nested fields without replacing the entire parent:
+With `deepMerge: true` (the default), an override for a nested field keeps the rest of its parent:
 
 ```ts
 const user = generateUser({ profile: { settings: { theme: "dark" } } });
 // profile.name and profile.settings.locale are preserved
 ```
 
-With `deepMerge: false`, overrides use a shallow spread at each level:
+This works when the test runs, but TypeScript reports the missing `name` and `locale`, because overrides are typed as `Partial<User>`, which makes only the top level optional. [Nested helpers](/docs/using-generators#callback-overrides-with-nested-helpers) do the same and type-check.
+
+With `deepMerge: false`, overrides use a shallow spread:
 
 ```ts
 const user = generateUser({ profile: { settings: { theme: "dark" } } });
@@ -166,13 +179,15 @@ type ExcludeGenerators = [InternalType];
 
 When `IncludeGenerators` is present, only listed types get generators. `ExcludeGenerators` removes types even if they appear in `IncludeGenerators`. Both support concrete generic types like `Envelope<Session>`.
 
-Unmatched filter entries produce warnings. Use `--fail-on-warn` to catch stale filters in CI.
+Without `IncludeGenerators`, or with an empty one, every imported type gets a generator. Unmatched filter entries produce warnings. Use `--fail-on-warn` to catch stale filters in CI.
 
 ## ConcreteGenerics
 
-Generic types can't be generated directly -- gen-gen needs concrete type arguments. List concrete instantiations in a `ConcreteGenerics` tuple:
+Generic types can't be generated directly, because gen-gen needs concrete type arguments. List concrete instantiations in a `ConcreteGenerics` tuple:
 
 ```ts
+import { ApiEnvelope, Connection, UserSummary } from "./types";
+
 type ConcreteGenerics = [
   ApiEnvelope<UserSummary>,
   Connection<UserSummary>,
@@ -181,11 +196,13 @@ type ConcreteGenerics = [
 
 This generates `generateUserSummaryApiEnvelope` and `generateUserSummaryConnection`. The function name is derived from the type arguments and the generic type name.
 
+The import has no `type` on purpose. With `import type`, gen-gen also looks for a generator for `ApiEnvelope` itself and warns that it skipped it, which `--fail-on-warn` turns into an error.
+
 ## @gen-gen-ignore
 
 Add a `@gen-gen-ignore` JSDoc tag to skip an entire type or a specific property during generation.
 
-On a type -- gen-gen skips the type entirely:
+On a type, gen-gen skips the type and warns that it did:
 
 ```ts
 /** @gen-gen-ignore */
@@ -194,7 +211,7 @@ export type InternalOnly = {
 };
 ```
 
-On a property -- gen-gen emits an empty cast (`{} as T`) for that property:
+On a property, gen-gen writes a placeholder: `{} as T` for an object, and `undefined as unknown as T` for anything else:
 
 ```ts
 export type Account = {
@@ -208,4 +225,4 @@ export type Account = {
 };
 ```
 
-The generated `generateAccount` will have `profile: {} as { locale: string; timezone: string }` -- you can override it in tests when needed.
+`generateAccount` then has `profile: {} as { locale: string; timezone: string; }`. Override it in the tests that need it.

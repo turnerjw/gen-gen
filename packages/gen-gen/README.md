@@ -2,11 +2,11 @@
 
 Generate Faker-based test data factories from your TypeScript types. You write the types, gen-gen writes the boilerplate.
 
-gen-gen is a **code generator**, not a runtime library. It reads your TypeScript source at build time and writes plain functions into your codebase. There's no runtime dependency, no special test harness, no reflection. The generated code is regular TypeScript that you can read, debug, and version control.
+gen-gen is a **code generator**, not a runtime library. It reads your TypeScript source at build time and writes plain functions into your codebase. The generated code needs only Faker at runtime: no gen-gen, no special test harness, no reflection. The generated code is regular TypeScript that you can read, debug, and version control.
 
 ## Why gen-gen?
 
-Every time you add a field to a type, you update every test fixture that uses it. If `User` gains a `preferences` object, you might touch 30 test files -- not because the tests care about preferences, but because TypeScript demands a complete object.
+Every time you add a field to a type, you update every test fixture that uses it. If `User` gains a `preferences` object, you might touch 30 test files. The tests don't care about preferences, but TypeScript demands a complete object.
 
 **Without gen-gen:**
 
@@ -71,7 +71,7 @@ import type { User } from "./types";
  */
 ```
 
-The marker comment is required. gen-gen writes all generated code below it.
+gen-gen replaces everything below the marker comment and leaves what's above it alone. If there is no marker, gen-gen adds one at the end of the file.
 
 ### 3. Run gen-gen
 
@@ -138,18 +138,20 @@ const user = generateUserProfile({
 // profile.name is still random
 ```
 
+TypeScript only knows part of this. Overrides are typed as `Partial<UserProfile>`, which makes the top level optional and nothing below it, so it reports that `name` and `locale` are missing. If your tests are type-checked, use the nested helpers below.
+
 Deep merge is enabled by default and can be disabled with `GenGenConfig` (see [Configuration](#gengenconfig)).
 
 ### Callback overrides with nested helpers
 
-For more control over nested objects, pass a callback instead of a plain object. The callback receives typed helper functions for each nested object property.
+For more control over nested objects, pass a callback instead of a plain object. The callback receives a typed helper for each property that holds an object, and each helper takes a callback of its own.
 
 ```ts
-const draft = generateCheckoutDraft((helpers) => ({
-  shipping: {
-    address: helpers.generateAddress({ city: "Portland" }),
+const draft = generateCheckoutDraft(({ generateShipping }) => ({
+  shipping: generateShipping(({ generateAddress }) => ({
+    address: generateAddress({ city: "Portland" }),
     instructions: "Leave at door",
-  },
+  })),
 }));
 ```
 
@@ -164,15 +166,17 @@ const draft = generateCheckoutDraft((helpers) => ({
 }));
 ```
 
+Within one call, these helpers start from the same random item, so items differ only where you override them.
+
 ### Union types
 
 gen-gen handles union types automatically:
 
 - **String/numeric literal unions** (`"idle" | "loading" | "error"`) -- picks a random member
 - **Discriminated unions** (`{ kind: "user"; ... } | { kind: "order"; ... }`) -- picks a random variant
-- **Nullable types** (`string | null`) -- randomly chooses between the value and `null`
+- **Nullable types** (`string | null`) -- randomly chooses between the value and `null`. A union with more members, such as `"a" | "b" | null`, is never `null`
 
-To pin a specific variant, just override:
+To pin a value, override it:
 
 ```ts
 const example = generateApiResponse({ status: "error" });
@@ -253,8 +257,8 @@ result.watchedFiles; // files that should trigger regeneration
 | `input` | `string` | `"data-gen.ts"` | Path to the generator source file |
 | `cwd` | `string` | `process.cwd()` | Working directory to resolve input from |
 | `write` | `boolean` | `true` | Whether to write the result back to the file |
-| `failOnWarn` | `boolean` | `false` | Exit with error if generation emits warnings |
-| `languageService` | `ts.LanguageService` | -- | Reuse a TypeScript LanguageService for watch scenarios |
+| `failOnWarn` | `boolean` | `false` | Throw if generation emits warnings |
+| `languageService` | `ts.LanguageService` | none | Supplies the TypeScript program to read types from |
 
 ## Configuration
 
@@ -272,7 +276,7 @@ const FakerOverrides: TypedFakerOverrides = {
 };
 ```
 
-`TypedFakerOverrides` is emitted into your file by gen-gen and provides autocomplete for valid override keys.
+gen-gen writes `TypedFakerOverrides` into your file. It completes the keys that exist.
 
 #### Key matching priority
 
@@ -290,14 +294,18 @@ All matching is case-insensitive and whitespace is stripped.
 - **Arrow functions (no params)** -- body is inlined: `"User.id": () => faker.string.uuid()`
 - **Arrow functions (with `faker` param)** -- called with faker instance: `"User.id": (faker) => faker.string.uuid()`
 - **Property access** -- called automatically: `"User.id": faker.string.uuid`
-- **String expressions** -- inserted as raw code: `"User.age": "42"`
+- **Anything else** -- inserted as you wrote it, quotes included: `"User.role": "admin"`
 
 ### Faker strategies
 
 For project-wide conventions, define a `FakerStrategy` function. It runs as a fallback for every property without a direct `FakerOverrides` match.
 
 ```ts
-const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | undefined => {
+type Strategy = (
+  context: import("@trnr/gen-gen").FakerStrategyContext,
+) => import("@trnr/gen-gen").FakerStrategyResult | undefined;
+
+const FakerStrategy: Strategy = (context) => {
   if (context.propertyName === "email") {
     return () => faker.internet.email();
   }
@@ -308,18 +316,18 @@ const FakerStrategy = (context: FakerStrategyContext): FakerStrategyResult | und
 };
 ```
 
+gen-gen runs this function on its own while it generates, so it must be plain JavaScript that uses nothing outside itself. Put its types on the variable, as above. If there's a type inside the function, gen-gen skips the whole strategy without a warning.
+
 Priority order: `FakerOverrides` > `FakerStrategy` > built-in type defaults.
 
 ### GenGenConfig
 
 ```ts
-import type { GenGenConfigOptions } from "@trnr/gen-gen";
-
-const GenGenConfig: GenGenConfigOptions = {
+const GenGenConfig = {
   deepMerge: true,
   optionalProperties: "include",
   indexSignatures: "ignore",
-};
+} as const;
 ```
 
 | Option | Values | Default | Description |
@@ -343,13 +351,15 @@ type ExcludeGenerators = [InternalType];
 Generic types need concrete type arguments:
 
 ```ts
+import { ApiEnvelope, Connection, UserSummary } from "./types";
+
 type ConcreteGenerics = [
   ApiEnvelope<UserSummary>,
   Connection<UserSummary>,
 ];
 ```
 
-This generates `generateUserSummaryApiEnvelope` and `generateUserSummaryConnection`.
+This generates `generateUserSummaryApiEnvelope` and `generateUserSummaryConnection`. With `import type`, gen-gen also warns that it skipped the generic types themselves.
 
 ### @gen-gen-ignore
 
@@ -376,13 +386,17 @@ export type Account = {
 - **Enums** -- generated from declared member values, cast to enum type
 - **Branded/opaque primitives** (`string & { __brand: "X" }`) -- faker primitive value cast to alias type
 
+Import enums and branded types into `data-gen.ts` too, without `type`: `import { Status } from "./types"`. Otherwise the generated code refers to them by their file's full path, which only exists on your machine.
+
 ## Troubleshooting
 
 ### `Skipped imported type "X": generic type requires ConcreteGenerics entry`
 
-Import a generic type like `ApiEnvelope<T>` needs a concrete instantiation:
+A generic type like `ApiEnvelope<T>` needs a concrete instantiation, and an import without `type`:
 
 ```ts
+import { ApiEnvelope } from "./types";
+
 type ConcreteGenerics = [ApiEnvelope<User>];
 ```
 

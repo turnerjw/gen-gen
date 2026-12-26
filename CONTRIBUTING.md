@@ -30,9 +30,11 @@ gen-gen/
     wasm/                 # the WebAssembly exports and the JavaScript imports they need
   packages/gen-gen/       # the npm package (library + CLI + Vite plugin)
     src/
-      generator.ts        # reads data-gen.ts and runs the core
+      generator.ts        # reads and writes data-gen.ts
+      generate-source.ts  # finds types, overrides and settings, and runs the core
       type-reader.ts      # describes TypeScript types to the core
-      core.ts             # loads the WebAssembly core
+      core.ts             # calls the WebAssembly core
+      core-file.ts        # reads core.wasm from disk
       cli.ts              # CLI entry point (thin wrapper)
       cli-core.ts         # CLI argument parsing, watch mode runtime
       vite-plugin.ts      # Vite plugin factory
@@ -48,7 +50,9 @@ gen-gen/
 
 ## How a file is generated
 
-TypeScript reads types and Blood writes code. `generator.ts` finds the types, overrides and settings in `data-gen.ts` and passes them to the core as JSON. The core then asks for one type at a time, through the `Host` service in `blood/core/types.blood`, and returns the whole new file.
+TypeScript reads types and Blood writes code. `generate-source.ts` finds the types, overrides and settings in `data-gen.ts` and passes them to the core as JSON. The core then asks for one type at a time, through the `Host` service in `blood/core/types.blood`, and returns the whole new file.
+
+The website's playground runs `generate-source.ts` and the core in the browser, so neither it nor what it imports may use Node's modules. `generator.ts` and `core-file.ts` do that part.
 
 Two rules keep the output stable:
 
@@ -74,6 +78,14 @@ bun run dev
 
 This runs `tsc --watch` on `packages/gen-gen` and the website dev server in parallel.
 
+**Website:**
+
+```bash
+bun run web:dev
+```
+
+`dev` and `build` first compile the core for the playground and generate the homepage's demo from `website/src/demo/types.ts`. Vercel has neither Blood nor Clang, so `website/scripts/vercel-build.sh` installs both there.
+
 **Run tests:**
 
 ```bash
@@ -94,7 +106,7 @@ bun run typecheck
 bun run check
 ```
 
-This runs typecheck, tests, website typecheck, and website build sequentially.
+This runs the core's tests, then the library's and the website's typecheck and tests, and the website build.
 
 ## Making changes
 

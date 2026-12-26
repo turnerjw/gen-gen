@@ -14,7 +14,7 @@ npm install --save-dev @trnr/gen-gen @faker-js/faker
 
 ## 1. Define your types
 
-Create a file with the types you want generators for. This is your normal application code -- gen-gen reads it, it doesn't modify it.
+Create a file with the types you want generators for. This is your normal application code. gen-gen reads it and never changes it.
 
 ```ts
 // src/types.ts
@@ -39,7 +39,7 @@ import type { User } from "./types";
  */
 ```
 
-The marker comment is required. gen-gen writes all generated code below it.
+gen-gen replaces everything below the marker comment and leaves what's above it alone. If there is no marker, gen-gen adds one at the end of the file. It also adds the Faker import if it's missing.
 
 ## 3. Run gen-gen
 
@@ -80,10 +80,11 @@ test("member users don't see the settings link", () => {
 });
 ```
 
-This is the core loop: your tests only specify the data they care about. When you add a new field to `User`, re-run gen-gen and every test still compiles -- no manual fixture updates needed.
+This is the core loop: your tests only specify the data they care about. When you add a new field to `User`, re-run gen-gen and every test still compiles. There are no fixtures to update by hand.
 
 ## Next steps
 
-- [Why gen-gen?](/docs/why-gen-gen) -- understand the problem gen-gen solves
-- [Using Your Generators](/docs/using-generators) -- overrides, nested helpers, callbacks, and composition
-- [Configuration](/docs/configuration) -- faker overrides, strategies, and in-file options
+- [Why gen-gen?](/docs/why-gen-gen): understand the problem gen-gen solves
+- [Using Your Generators](/docs/using-generators): overrides, nested helpers, callbacks, and composition
+- [Configuration](/docs/configuration): faker overrides, strategies, and in-file options
+- [Playground](/playground): try gen-gen in your browser

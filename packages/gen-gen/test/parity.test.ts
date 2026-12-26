@@ -8,6 +8,7 @@ import {generateDataFile as published} from "gen-gen-published";
 
 import {generateDataFile} from "../src/generator";
 import {createWatchGenerator} from "../src/watch-generator";
+import {withWholeInstances} from "./with-whole-instances";
 import {withoutEnds} from "./without-ends";
 
 /**
@@ -235,7 +236,8 @@ describe("parity with published 0.2.0", () => {
       if ("content" in expected && "content" in actual) {
         // The other difference: how types that contain themselves end.
         compared = {...actual, ...withoutEnds(expected, actual, types)};
-        const typed = withDeepOverrideTypes(expected.content, compared.content);
+        // And 0.2.0 merged instances like plain objects.
+        const typed = withWholeInstances(withDeepOverrideTypes(expected.content, compared.content), compared.content);
         const fixed = withFixedArrays(typed, compared.content);
         if (fixed !== typed) expect({seed, errors: syntaxErrors(actual.content)}).toEqual({seed, errors: []});
         expected.content = fixed;

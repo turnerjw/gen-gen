@@ -1,10 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
-import {
-  generateDataFile,
-  type GenerateResult,
-} from "./generator.js";
+import {DEFAULT_INPUT, type GenerateResult} from "./generator.js";
+import {createWatchGenerator, type WatchGenerator} from "./watch-generator.js";
+import {createWatchSchedule} from "./watch-schedule.js";
 
 export interface GenGenPluginOptions {
   input?: string;
@@ -17,14 +14,14 @@ interface ViteLikePluginContext {
 
 interface ViteLikeServer {
   watcher: {
-    on(event: "change", listener: (file: string) => void): void;
+    on(event: "change" | "add", listener: (file: string) => void): void;
   };
   ws: {
     send(payload: { type: "full-reload" }): void;
   };
 }
 
-interface PluginDeps {
+interface PluginDeps extends Partial<Pick<WatchGenerator, "files" | "outdated">> {
   generate(options: {
     input?: string;
     cwd?: string;
@@ -35,93 +32,82 @@ interface PluginDeps {
   error(message: string, error: unknown): void;
 }
 
-function createPluginLanguageService(inputPath: string, cwd: string): ts.LanguageService {
-  const compilerOptions: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ESNext,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    allowJs: true,
-    skipLibCheck: true,
-    strict: true,
-    noEmit: true,
-  };
-  const fileVersions = new Map<string, number>();
-  const serviceHost: ts.LanguageServiceHost = {
-    getScriptFileNames: () => [inputPath],
-    getScriptVersion: (f) => String(fileVersions.get(f) ?? 0),
-    getScriptSnapshot: (f) => {
-      if (!ts.sys.fileExists(f)) return undefined;
-      return ts.ScriptSnapshot.fromString(fs.readFileSync(f, "utf8"));
-    },
-    getCurrentDirectory: () => cwd,
-    getCompilationSettings: () => compilerOptions,
-    getDefaultLibFileName: ts.getDefaultLibFilePath,
-    fileExists: ts.sys.fileExists,
-    readFile: ts.sys.readFile,
-    readDirectory: ts.sys.readDirectory,
-  };
-  return ts.createLanguageService(serviceHost);
-}
-
-export function createGenGenPlugin(options: GenGenPluginOptions = {}, deps?: PluginDeps) {
+export function createGenGenPlugin(options: GenGenPluginOptions = {}, injected?: PluginDeps) {
   let root = process.cwd();
-  const watchedFiles = new Set<string>();
+  let deps = injected;
+  let server: ViteLikeServer | undefined;
+  let addWatchFile = (_file: string): void => {};
+  let watchedFiles = new Set<string>();
   let watchRunCount = 0;
-  let languageService: ts.LanguageService | undefined;
+  let triggerFile: string | undefined;
+  let failure: {error: unknown} | undefined;
 
-  function getLanguageService(): ts.LanguageService {
-    if (!languageService) {
-      const inputPath = path.resolve(root, options.input ?? "data-gen.ts");
-      languageService = createPluginLanguageService(inputPath, root);
-    }
-    return languageService;
-  }
+  // Vite says what the root is after it creates the plugin.
+  const getDeps = (): PluginDeps =>
+    (deps ??= {
+      ...createWatchGenerator(options.input, root),
+      warn: (message) => console.warn(message),
+      error: (message, error) => console.error(message, error),
+    });
 
-  const defaultDeps: PluginDeps = {
-    generate(opts) {
-      return generateDataFile({...opts, languageService: getLanguageService()});
-    },
-    warn(message) {
-      console.warn(message);
-    },
-    error(message, error) {
-      console.error(message, error);
-    },
-  };
-
-  const resolvedDeps = deps ?? defaultDeps;
-
-  async function runGeneration(write: boolean, triggerFile?: string): Promise<GenerateResult> {
+  async function runGeneration(): Promise<GenerateResult> {
+    const {generate, warn} = getDeps();
+    const trigger = triggerFile;
+    triggerFile = undefined;
     watchRunCount += 1;
     const startedAt = Date.now();
-    const result = await resolvedDeps.generate({
+    const result = await generate({
       input: options.input,
       cwd: root,
-      write,
+      write: true,
       failOnWarn: options.failOnWarn,
     });
 
-    watchedFiles.clear();
-    for (const file of result.watchedFiles) {
-      watchedFiles.add(path.resolve(file));
-    }
-
     for (const warning of result.warnings) {
-      resolvedDeps.warn(`[gen-gen] ${warning}`);
+      warn(`[gen-gen] ${warning}`);
     }
 
     if (process.env.GEN_GEN_WATCH_DIAGNOSTICS === "1") {
-      if (triggerFile) {
-        resolvedDeps.warn(`[gen-gen] vite watch trigger: ${path.resolve(triggerFile)}`);
+      if (trigger) {
+        warn(`[gen-gen] vite watch trigger: ${path.resolve(trigger)}`);
       }
       const elapsedMs = Date.now() - startedAt;
-      resolvedDeps.warn(
+      warn(
         `[gen-gen] vite watch run #${watchRunCount} metrics: ${elapsedMs}ms, changed=${result.changed}, warnings=${result.warnings.length}, watched=${result.watchedFiles.length}`,
       );
     }
 
     return result;
   }
+
+  function watch(files: string[]): void {
+    const known = watchedFiles;
+    watchedFiles = new Set(files.map((file) => path.resolve(file)));
+    for (const file of watchedFiles) {
+      addWatchFile(file);
+      // It may have changed after the run read it, when changes to it were still being ignored.
+      if (server && !known.has(file) && getDeps().outdated?.(file)) {
+        void schedule.change();
+      }
+    }
+  }
+
+  const schedule = createWatchSchedule(async () => {
+    failure = undefined;
+    try {
+      const result = await runGeneration();
+      watch(result.watchedFiles);
+      if (result.changed) {
+        server?.ws.send({type: "full-reload"});
+      }
+    } catch (error) {
+      failure = {error};
+      watch(getDeps().files?.() ?? [...watchedFiles, path.resolve(root, options.input ?? DEFAULT_INPUT)]);
+      if (server) {
+        getDeps().error("[gen-gen] generation failed during watch", error);
+      }
+    }
+  });
 
   return {
     name: "gen-gen",
@@ -131,27 +117,25 @@ export function createGenGenPlugin(options: GenGenPluginOptions = {}, deps?: Plu
     },
 
     async buildStart(this: ViteLikePluginContext) {
-      const result = await runGeneration(true);
-      for (const file of result.watchedFiles) {
-        this.addWatchFile(file);
+      addWatchFile = (file) => this.addWatchFile(file);
+      await schedule.start();
+      // A build must fail. The dev server logs the error and waits for a fix.
+      if (failure && !server) {
+        throw failure.error;
       }
     },
 
-    configureServer(server: ViteLikeServer) {
-      server.watcher.on("change", async (file) => {
-        if (!watchedFiles.has(path.resolve(file))) {
-          return;
+    configureServer(viteServer: ViteLikeServer) {
+      server = viteServer;
+      const onChange = async (file: string): Promise<void> => {
+        if (watchedFiles.has(path.resolve(file))) {
+          triggerFile = file;
+          await schedule.change();
         }
-
-        try {
-          const result = await runGeneration(true, file);
-          if (result.changed) {
-            server.ws.send({type: "full-reload"});
-          }
-        } catch (error) {
-          resolvedDeps.error("[gen-gen] generation failed during watch", error);
-        }
-      });
+      };
+      server.watcher.on("change", onChange);
+      // A type file that was missing, or that was deleted and is back.
+      server.watcher.on("add", onChange);
     },
   };
 }

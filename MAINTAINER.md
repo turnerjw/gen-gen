@@ -10,7 +10,7 @@ Three execution surfaces invoke the same core engine:
 - **Vite plugin** (`vite-plugin.ts`) -- runs generation on `buildStart` and re-runs on HMR file changes.
 - **Programmatic API** (`index.ts`) -- exports `generateDataFile()` and the Vite plugin factory for direct use.
 
-Both the CLI watch mode and the Vite plugin create a **TypeScript Language Service** instance that is reused across regeneration cycles. This avoids calling `ts.createProgram()` from scratch on every file change -- only modified files are re-checked. One-shot CLI runs still create a fresh program since there is no benefit to caching.
+The CLI's watch mode and the Vite plugin share two modules. `watch-schedule.ts` decides when to run by asking the Blood core. `watch-generator.ts` keeps parsed files between runs, so that a run only parses the files whose text changed.
 
 ## Key files
 
@@ -18,22 +18,24 @@ Both the CLI watch mode and the Vite plugin create a **TypeScript Language Servi
 |---|---|
 | `generator.ts` | The entire generation engine: type parsing, config/override/strategy collection, type traversal, code emission, merge logic, warning collection. This is the largest file by far. |
 | `cli.ts` | Thin entry point. Calls `main()` from `cli-core.ts` and handles top-level errors. |
-| `cli-core.ts` | Argument parsing (`parseArgs`), help text, watch mode runtime (`createWatchModeRuntime`, `runWatchMode`), Language Service creation for watch mode. |
-| `vite-plugin.ts` | Vite plugin factory (`createGenGenPlugin` / `genGenPlugin`). Manages its own Language Service instance, tracks watched files, handles `configureServer` watcher integration. |
+| `cli-core.ts` | Argument parsing (`parseArgs`), help text, watch mode runtime (`createWatchModeRuntime`, `runWatchMode`). |
+| `vite-plugin.ts` | Vite plugin factory (`createGenGenPlugin` / `genGenPlugin`). Tracks watched files, handles `configureServer` watcher integration. |
+| `watch-schedule.ts` | Runs the generator when `blood/core/watch.blood` says to: debouncing, one run at a time, closing. |
+| `watch-generator.ts` | Generates repeatedly, and knows which files each run read or couldn't find. |
 | `index.ts` | Public API surface. Re-exports `generateDataFile`, `genGenPlugin`, and the key types (`GenerateOptions`, `GenerateResult`, `GenGenConfigOptions`, `FakerStrategyContext`, `FakerStrategyResult`, `GenGenPluginOptions`). |
 
 ## How generation works
 
 The pipeline inside `generateDataFile()`:
 
-1. **Parse targets** (`parseTargets`) -- Creates a TypeScript program (or reuses one from a Language Service). Walks the source file's AST to collect:
+1. **Parse targets** (`parseTargets`) -- Creates a TypeScript program (or gets one from `languageService`). Walks the source file's AST to collect:
    - **Import targets**: type-only imports become generation targets. Generic types are skipped (they need a `ConcreteGenerics` entry).
    - **ConcreteGenerics**: a tuple type alias listing concrete instantiations of generic types (e.g., `[APIResponse<User>]`).
    - **IncludeGenerators / ExcludeGenerators**: tuple type aliases for filtering which types get generators.
    - **FakerOverrides**: a `const FakerOverrides = { ... }` object mapping dotted paths to faker expressions or functions.
    - **FakerStrategy**: a `const FakerStrategy = (ctx) => { ... }` function providing programmatic override logic.
    - **GenGenConfig**: a `const GenGenConfig = { ... }` object for project-level settings (deepMerge, optionalProperties, indexSignatures).
-   - **Watched files**: all non-`node_modules`, non-`.d.ts` source files in the program, used for watch mode.
+   - **Watched files**: all non-`node_modules`, non-`.d.ts` source files in the program. Watch mode adds `.d.ts` files and imports that don't exist yet.
 
 2. **Resolve config** -- Merge file-level `GenGenConfig` with API-level options. File config is the base; API options override (useful for CI flags like `failOnWarn`).
 
@@ -81,7 +83,7 @@ For docs-only or internal changes, a changeset is not required.
 |---|---|
 | `bun run changeset` | Create a new changeset |
 | `bun run changeset:version` | Apply version bumps locally |
-| `bun run changeset:publish -- --access public --provenance` | Manual publish fallback |
+| `bun run changeset:publish` | Manual publish fallback |
 
 ### Verification after publish
 
@@ -104,14 +106,14 @@ Runs on pushes to `main` only. Single job:
 
 1. Install, typecheck, test, build, gen:example (all as pre-publish gates).
 2. Configure npm auth using `NPM_TOKEN` from repository secrets.
-3. Run `changesets/action@v1` to either open a version PR or publish to npm.
+3. Run `changesets/action@v2` to either open a version PR or publish to npm.
 
 ### Required secrets
 
 | Secret | Where | Purpose |
 |---|---|---|
 | `NPM_TOKEN` | GitHub repository secrets | npm publish authentication |
-| `GITHUB_TOKEN` | Automatic | Changesets PR creation and merging |
+| `APP_ID`, `APP_PRIVATE_KEY` | GitHub repository secrets | GitHub App token that creates the version PR, tags and releases |
 
 ### Required permissions
 
@@ -140,6 +142,8 @@ Shallow merge (`Object.assign` / spread) drops sibling fields when you override 
 
 Project-specific settings (`deepMerge`, `optionalProperties`, `indexSignatures`, `FakerOverrides`, `FakerStrategy`, `IncludeGenerators`, `ExcludeGenerators`) are declared in the data-gen file itself rather than passed through the API or CLI flags. This keeps configuration co-located with the types and overrides it applies to, makes the data-gen file self-contained, and means the CLI and Vite plugin need only operational flags (`--input`, `--watch`, `--check`, `--fail-on-warn`, `--dry-run`). The API still accepts options that override file-level config, which is useful for CI (e.g., forcing `failOnWarn: true`).
 
-### Why Language Service over createProgram for watch/plugin
+### Why watch mode builds a new program each time
 
-`ts.createProgram()` rebuilds the entire type-checking state from scratch on every call. In watch mode and the Vite plugin, this means re-analyzing every file on every save. `ts.createLanguageService()` maintains an internal cache keyed by file versions -- only changed files are re-checked. The first run is equivalent in cost, but subsequent runs in watch/plugin mode are significantly faster. One-shot CLI runs still use `createProgram` (via no Language Service being passed) since there is no second run to benefit from caching.
+Most of a run's time goes to parsing TypeScript's own library files, so `watch-generator.ts` keeps every parsed file and compares its text with the disk on each run. In `example/basic` a rerun takes 13 ms, and a run without the cache takes 184 ms.
+
+It doesn't use `ts.createLanguageService()`, which needs to be told which files changed and doesn't look again for an import that was missing.

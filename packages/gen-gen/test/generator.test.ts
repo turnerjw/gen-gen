@@ -33,6 +33,26 @@ async function createFixture(files: Record<string, string>): Promise<string> {
 }
 
 describe("generateDataFile", () => {
+  test("arrays of types it can't fill in generate code that runs", async () => {
+    const cwd = await createFixture({
+      "types.ts": `
+export interface Scores {
+  rounds: Record<string, number>[];
+  lookups: (Map<string, () => void> | null)[];
+  grid: Record<string, number>[][];
+  handlers: Promise<string>[];
+}
+`,
+      "data-gen.ts": `import type { Scores } from "./types";\n\n/**\n * Generated below - DO NOT EDIT\n */\n`,
+    });
+
+    await generateDataFile({cwd});
+    const {generateScores} = await import(pathToFileURL(path.join(cwd, "data-gen.ts")).href);
+    const scores = generateScores();
+    expect(scores.rounds[0]).toEqual({});
+    expect(scores.grid[0][0]).toEqual({});
+  });
+
   test("generates imported concrete types and concrete generic types", async () => {
     const cwd = await createFixture({
       "types.ts": `

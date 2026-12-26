@@ -51,13 +51,15 @@ priv fn count(s: str, c: u8) -> u64 {
     n
 }
 
-test "any type graph, recursive or not, gives a finished function with balanced brackets" {
+test "any type graph, recursive or not, gives a finished function that parses" {
     verify.property(seed: 31, trials: 1500) { mut t =>
         let graph = Graph.random(mut t)
         let r = request(t.pick(2) == 0)
         provide { Fixed(graph) } {
             let out = (functions(r, r.targets) ?? Output { content: "(", warnings: [] }).content
-            count(out, '{') == count(out, '}') && count(out, '(') == count(out, ')') && count(out, '[') == count(out, ']')
+            // JavaScript reads a brace after an arrow as the function's body, not as an object.
+            let arrows = !out.contains("() => {")
+            arrows && count(out, '{') == count(out, '}') && count(out, '(') == count(out, ')') && count(out, '[') == count(out, ']')
         }
     }
 }

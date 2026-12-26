@@ -148,8 +148,8 @@ priv fn Emitter.value(mut e: Emitter, id: u32, depth: u64, root: str, path: [str
             }
             e.unions = move unions
             e.arrays.truncate(e.arrays.len() - 1)
-            let trimmed = each.trim()
-            let body = if trimmed.starts_with("{") && trimmed.ends_with("}") { "(${each})" } else { each }
+            // After an arrow, JavaScript reads a brace as the start of the function's body.
+            let body = if each.trim().starts_with("{") { "(${each})" } else { each }
             "Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, () => ${body})"
         }
         .Date => e.generated(t.text) ?? "faker.date.recent()"

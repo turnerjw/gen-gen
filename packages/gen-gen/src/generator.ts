@@ -10,7 +10,8 @@ export interface GenerateOptions {
   cwd?: string;
   write?: boolean;
   failOnWarn?: boolean;
-  languageService?: ts.LanguageService;
+  /** Supplies the program to read types from, instead of a new one. */
+  languageService?: Pick<ts.LanguageService, "getProgram">;
 }
 
 export type FakerOverrideInput = string | ((faker: typeof import("@faker-js/faker").faker) => unknown);
@@ -46,8 +47,17 @@ export interface GenGenConfigOptions {
   indexSignatures?: "ignore" | "warn";
 }
 
-const DEFAULT_INPUT = "data-gen.ts";
+export const DEFAULT_INPUT = "data-gen.ts";
 const DEFAULT_MARKER_TEXT = "Generated below - DO NOT EDIT";
+export const COMPILER_OPTIONS: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ESNext,
+  module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  allowJs: true,
+  skipLibCheck: true,
+  strict: true,
+  noEmit: true,
+};
 const DEFAULT_PROPERTY_POLICY: PropertyPolicy = {
   optionalProperties: "include",
   indexSignatures: "ignore",
@@ -115,7 +125,7 @@ function runStrategy(strategy: FakerStrategyHook, site: Site): Rule | undefined 
 
 function readInputFile(
   inputPath: string,
-  languageService?: ts.LanguageService,
+  languageService?: GenerateOptions["languageService"],
 ): {
   request: Omit<CoreRequest, "source">;
   reader: TypeReader;
@@ -123,19 +133,9 @@ function readInputFile(
   watchedFiles: string[];
   fakerStrategy: FakerStrategyHook | undefined;
 } {
-  const compilerOptions: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ESNext,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    allowJs: true,
-    skipLibCheck: true,
-    strict: true,
-    noEmit: true,
-  };
-
   const program = languageService
     ? languageService.getProgram()!
-    : ts.createProgram([inputPath], compilerOptions);
+    : ts.createProgram([inputPath], COMPILER_OPTIONS);
   const sourceFile = program.getSourceFile(inputPath);
   if (!sourceFile) {
     throw new Error(`Unable to load source file: ${inputPath}`);

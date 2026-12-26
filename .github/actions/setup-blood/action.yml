@@ -12,6 +12,14 @@ runs:
         sh "$RUNNER_TEMP/install-blood.sh" --version "$version"
         echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
-    - name: Install Clang and wasm-ld
+    # GitHub's Ubuntu image ships both in versioned folders that aren't on the PATH.
+    - name: Find Clang and wasm-ld
       shell: bash
-      run: sudo apt-get update && sudo apt-get install -y clang lld
+      run: |
+        set -euo pipefail
+        linker=$(ls /usr/lib/llvm-*/bin/wasm-ld 2>/dev/null | sort -V | tail -n 1 || true)
+        if [ -n "$linker" ] && [ -x "${linker%/*}/clang" ]; then
+          echo "${linker%/*}" >> "$GITHUB_PATH"
+        else
+          sudo apt-get update && sudo apt-get install -y clang lld
+        fi

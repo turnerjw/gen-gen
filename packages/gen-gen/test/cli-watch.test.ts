@@ -157,6 +157,69 @@ describe("watch mode runtime", () => {
     runtime.closeWatchers();
   });
 
+  /** A runtime whose runs end when the test says so. */
+  function manualRuntime(more: {files?(): string[]; outdated?(file: string): boolean} = {}) {
+    const watching = new Set<string>();
+    const errors: string[] = [];
+    const runs: {succeed(...watchedFiles: string[]): void; fail(message: string): void}[] = [];
+    const runtime = createWatchModeRuntime(baseOptions(), {
+      watch(file): WatchHandle {
+        watching.add(file);
+        return {close: () => watching.delete(file)};
+      },
+      generate: () =>
+        new Promise((resolve, reject) => {
+          runs.push({
+            succeed: (...files) => resolve(createResult("/tmp/data-gen.ts", files)),
+            fail: (message) => reject(new Error(message)),
+          });
+        }),
+      log() {},
+      warn() {},
+      error: (message) => errors.push(message),
+      setTimer: setTimeout,
+      clearTimer: clearTimeout,
+      ...more,
+    });
+    return {runtime, runs, watching, errors};
+  }
+
+  test("closing during a run watches nothing and starts nothing when the run ends", async () => {
+    const {runtime, runs, watching} = manualRuntime();
+    const run = runtime.run();
+    runtime.scheduleRun();
+    runtime.closeWatchers();
+    runs[0]!.succeed("/tmp/a.ts");
+    await run;
+    await Bun.sleep(140);
+
+    expect(watching.size).toBe(0);
+    expect(runs).toHaveLength(1);
+  });
+
+  test("a failed run still watches what it read", async () => {
+    const {runtime, runs, watching, errors} = manualRuntime({files: () => [path.resolve("/tmp/a.ts")]});
+    const run = runtime.run();
+    runs[0]!.fail("boom");
+    await run;
+
+    expect(errors).toEqual(["[gen-gen] boom"]);
+    expect([...watching]).toEqual([path.resolve("/tmp/a.ts")]);
+    runtime.closeWatchers();
+  });
+
+  test("runs again if a file changed after the run read it and before it was watched", async () => {
+    let outdated = true;
+    const {runtime, runs} = manualRuntime({outdated: () => outdated});
+    const run = runtime.run();
+    runs[0]!.succeed("/tmp/a.ts");
+    await run;
+    outdated = false;
+    await Bun.sleep(140);
+
+    expect(runs).toHaveLength(2);
+    runtime.closeWatchers();
+  });
 
   test("emits watch diagnostics logs when enabled", async () => {
     const logs: string[] = [];

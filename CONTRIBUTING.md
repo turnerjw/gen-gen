@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Bun** (latest) -- runtime, package manager, and test runner
+- **Bun** (the version in `.bun-version`, which CI uses) -- runtime, package manager, and test runner
 - **Node.js** >= 18 -- required by some tooling (Changesets, TypeScript CLI)
 - **Blood** 0.0.23 -- compiles the generator core. Install it from the [Blood repository](https://github.com/anomalyco/blood#get-started)
 - **Clang and `wasm-ld`** -- link the core to WebAssembly. On macOS, run `brew install llvm lld`. On Debian or Ubuntu, run `apt install clang lld`
@@ -26,7 +26,7 @@ This is a Bun workspaces monorepo. Root `package.json` declares two workspaces:
 ```
 gen-gen/
   blood/                  # the generator core, written in Blood
-    core/                 # names, overrides, emitted code, edits to the user's file
+    core/                 # names, overrides, emitted code, edits to the user's file, when watch mode runs
     wasm/                 # the WebAssembly exports and the JavaScript imports they need
   packages/gen-gen/       # the main npm package (library + CLI + Vite plugin)
     src/
@@ -37,6 +37,8 @@ gen-gen/
       cli.ts              # CLI entry point (thin wrapper)
       cli-core.ts         # CLI argument parsing, watch mode runtime
       vite-plugin.ts      # Vite plugin factory
+      watch-schedule.ts   # starts runs for both watch modes, as the core says
+      watch-generator.ts  # generates again and again, keeping parsed files
       index.ts            # public API re-exports
     test/                 # bun:test test suites
     example/              # example fixture projects (basic, unions, generics, etc.)
@@ -68,6 +70,10 @@ Two rules keep the output stable:
 - **Match JavaScript's strings.** Sorting, trimming and lower-casing in `blood/core/text.blood` follow JavaScript's rules, not Blood's.
 
 The Kubb plugin uses the same core. Its `schema-reader.ts` takes the place of `type-reader.ts` and answers with expressions where a schema says more than a type, such as `faker.internet.email()` for `format: email`. The core writes only lists of one to three items, objects up to eight levels deep, and one object per function. Anything else is a hole in the first run that a further run of the core fills, which `values.ts` explains.
+
+## When watch mode runs
+
+`blood/core/watch.blood` decides when the CLI and the Vite plugin generate. `watch_tests.blood` checks every state it can reach together with a model of its host: runs never overlap, nothing restarts after closing, and a run starts after every change. If you change the scheduler, or what `cli-core.ts` and `vite-plugin.ts` do around it, change the model too.
 
 ## Development workflow
 
@@ -135,10 +141,12 @@ Tests live in `packages/gen-gen/test/`. The test files map to source modules:
 | Test file | What it covers |
 |---|---|
 | `generator.test.ts` | Core generation: type parsing, code emission, overrides, strategies, config, warnings |
-| `parity.test.ts` | The same output as published 0.2.0 on random input. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
+| `parity.test.ts` | The same output as published 0.2.0 on random input, from one run and from watch mode. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
 | `recursive-types.test.ts` | Types that contain themselves |
 | `cli-core.test.ts` | Argument parsing, `--check`/`--dry-run` behavior |
 | `cli-watch.test.ts` | Watch mode: debounce, watcher refresh, diagnostics |
+| `watch-disk.test.ts` | Watch mode on real files, with the CLI running under Node |
+| `watch-schedule.test.ts` | The code that carries out what the core's scheduler says |
 | `vite-plugin.test.ts` | Plugin lifecycle: `buildStart`, `configureServer`, watch file tracking |
 
 ### How to write a new test

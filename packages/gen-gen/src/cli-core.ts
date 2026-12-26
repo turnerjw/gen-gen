@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 import {
+  DEFAULT_INPUT,
   generateDataFile,
   type GenerateResult,
 } from "./generator.js";
+import {createWatchGenerator, type WatchGenerator} from "./watch-generator.js";
+import {createWatchSchedule, type Timers} from "./watch-schedule.js";
 
 export interface CliOptions {
   input?: string;
@@ -19,7 +21,7 @@ interface WatchHandle {
   close(): void;
 }
 
-interface WatchDeps {
+interface WatchDeps extends Timers, Partial<Pick<WatchGenerator, "files" | "outdated">> {
   watch(file: string, listener: () => void): WatchHandle;
   generate(options: {
     input?: string;
@@ -30,33 +32,41 @@ interface WatchDeps {
   log(message: string): void;
   warn(message: string): void;
   error(message: string): void;
-  setTimer(callback: () => void, delayMs: number): ReturnType<typeof setTimeout>;
-  clearTimer(timer: ReturnType<typeof setTimeout>): void;
 }
 
-const defaultWatchDeps: WatchDeps = {
-  watch(file, listener) {
-    return fs.watch(file, listener);
-  },
-  generate(options) {
-    return generateDataFile(options);
-  },
-  log(message) {
-    console.log(message);
-  },
-  warn(message) {
-    console.warn(message);
-  },
-  error(message) {
-    console.error(message);
-  },
-  setTimer(callback, delayMs) {
-    return setTimeout(callback, delayMs);
-  },
-  clearTimer(timer) {
-    clearTimeout(timer);
-  },
-};
+/**
+ * Watches the file's directory. Many editors save by replacing the file, and a watcher on the file
+ * itself keeps watching the one that was replaced.
+ */
+function watchFile(file: string, listener: () => void): WatchHandle {
+  const target = fs.existsSync(file) ? fs.realpathSync.native(file) : file;
+  const watcher = fs.watch(path.dirname(target), (_event, name) => {
+    if (name === null || name === path.basename(target)) {
+      listener();
+    }
+  });
+  return watcher.on("error", listener);
+}
+
+function createWatchDeps(options: CliOptions): WatchDeps {
+  return {
+    ...createWatchGenerator(options.input, options.cwd),
+    watch: watchFile,
+    log: (message) => console.log(message),
+    warn: (message) => console.warn(message),
+    error: (message) => console.error(message),
+    setTimer: setTimeout,
+    clearTimer: clearTimeout,
+  };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function inputPathOf(options: CliOptions): string {
+  return path.resolve(options.cwd ?? process.cwd(), options.input ?? DEFAULT_INPUT);
+}
 
 export function parseArgs(args: string[]): CliOptions {
   const options: CliOptions = {
@@ -126,54 +136,29 @@ Options:
 
 export function createWatchModeRuntime(
   options: CliOptions,
-  deps: WatchDeps = defaultWatchDeps,
+  deps: WatchDeps = createWatchDeps(options),
 ): {
   run(): Promise<void>;
   scheduleRun(): void;
   closeWatchers(): void;
 } {
   const watchers = new Map<string, WatchHandle>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let running = false;
-  let queued = false;
   let runCount = 0;
-
-  const closeWatchers = (): void => {
-    if (timer) {
-      deps.clearTimer(timer);
-      timer = undefined;
-    }
-
-    for (const watcher of watchers.values()) {
-      watcher.close();
-    }
-    watchers.clear();
-  };
-
-  const scheduleRun = (): void => {
-    if (timer) {
-      deps.clearTimer(timer);
-    }
-
-    timer = deps.setTimer(() => {
-      void run();
-    }, 80);
-  };
 
   const triggerRun = (file?: string): void => {
     if (process.env.GEN_GEN_WATCH_DIAGNOSTICS === "1" && file) {
       deps.log(`[gen-gen] watch trigger: ${path.relative(process.cwd(), path.resolve(file))}`);
     }
-    scheduleRun();
+    void schedule.change();
   };
 
   const syncWatchers = (files: string[]): void => {
     const next = new Set(files.map((file) => path.resolve(file)));
 
-    for (const existingFile of [...watchers.keys()]) {
-      if (!next.has(existingFile)) {
-        watchers.get(existingFile)?.close();
-        watchers.delete(existingFile);
+    for (const [file, watcher] of watchers) {
+      if (!next.has(file)) {
+        watcher.close();
+        watchers.delete(file);
       }
     }
 
@@ -182,22 +167,22 @@ export function createWatchModeRuntime(
         continue;
       }
 
-      const watcher = deps.watch(file, () => {
+      try {
+        watchers.set(file, deps.watch(file, () => triggerRun(file)));
+      } catch (error: unknown) {
+        deps.error(`[gen-gen] Can't watch ${file}: ${messageOf(error)}`);
+      }
+      // It may have changed after the run read it and before this began to watch it.
+      if (deps.outdated?.(file)) {
         triggerRun(file);
-      });
-      watchers.set(file, watcher);
+      }
     }
   };
 
-  const run = async (): Promise<void> => {
-    if (running) {
-      queued = true;
-      return;
-    }
-
-    running = true;
+  const generate = async (): Promise<void> => {
     runCount += 1;
     const startedAt = Date.now();
+    let files: string[];
     try {
       const result = await deps.generate({
         input: options.input,
@@ -218,65 +203,37 @@ export function createWatchModeRuntime(
           `[gen-gen] watch run #${runCount} metrics: ${elapsedMs}ms, changed=${result.changed}, warnings=${result.warnings.length}, watched=${result.watchedFiles.length}`,
         );
       }
-      syncWatchers(result.watchedFiles);
+      files = result.watchedFiles;
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      deps.error(`[gen-gen] ${message}`);
-    } finally {
-      running = false;
-      if (queued) {
-        queued = false;
-        scheduleRun();
-      }
+      deps.error(`[gen-gen] ${messageOf(error)}`);
+      files = deps.files?.() ?? [...watchers.keys(), inputPathOf(options)];
+    }
+    if (!schedule.closed) {
+      syncWatchers(files);
     }
   };
 
-  return {
-    run,
-    scheduleRun: () => triggerRun(),
-    closeWatchers,
-  };
-}
+  const schedule = createWatchSchedule(generate, deps);
 
-function createWatchLanguageService(options: CliOptions): ts.LanguageService {
-  const cwd = options.cwd ?? process.cwd();
-  const inputPath = path.resolve(cwd, options.input ?? "data-gen.ts");
-  const compilerOptions: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ESNext,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    allowJs: true,
-    skipLibCheck: true,
-    strict: true,
-    noEmit: true,
-  };
-  const fileVersions = new Map<string, number>();
-  const serviceHost: ts.LanguageServiceHost = {
-    getScriptFileNames: () => [inputPath],
-    getScriptVersion: (f) => String(fileVersions.get(f) ?? 0),
-    getScriptSnapshot: (f) => {
-      if (!ts.sys.fileExists(f)) return undefined;
-      return ts.ScriptSnapshot.fromString(fs.readFileSync(f, "utf8"));
+  return {
+    run: () => schedule.start(),
+    scheduleRun: () => triggerRun(),
+    closeWatchers() {
+      schedule.close();
+      for (const watcher of watchers.values()) {
+        watcher.close();
+      }
+      watchers.clear();
     },
-    getCurrentDirectory: () => cwd,
-    getCompilationSettings: () => compilerOptions,
-    getDefaultLibFileName: ts.getDefaultLibFilePath,
-    fileExists: ts.sys.fileExists,
-    readFile: ts.sys.readFile,
-    readDirectory: ts.sys.readDirectory,
   };
-  return ts.createLanguageService(serviceHost);
 }
 
 export async function runWatchMode(options: CliOptions): Promise<void> {
-  const languageService = createWatchLanguageService(options);
-  const watchDeps: typeof defaultWatchDeps = {
-    ...defaultWatchDeps,
-    generate(opts) {
-      return generateDataFile({...opts, languageService});
-    },
-  };
-  const runtime = createWatchModeRuntime(options, watchDeps);
+  const directory = path.dirname(inputPathOf(options));
+  if (!fs.existsSync(directory)) {
+    throw new Error(`Can't watch ${directory}: it doesn't exist.`);
+  }
+  const runtime = createWatchModeRuntime(options);
 
   process.on("SIGINT", () => {
     runtime.closeWatchers();

@@ -289,7 +289,7 @@ gen-gen writes `TypedFakerOverrides` into your file. It completes the keys that 
 3. `propertyName` -- just the leaf property name
 4. Declared type text (the literal type annotation)
 5. Type alias name
-6. Resolved type text
+6. Resolved type text, which is `import("./types").Status` for a type `data-gen.ts` doesn't import
 
 All matching is case-insensitive and whitespace is stripped.
 
@@ -390,7 +390,9 @@ export type Account = {
 - **Enums** -- generated from declared member values, cast to enum type
 - **Branded/opaque primitives** (`string & { __brand: "X" }`) -- faker primitive value cast to alias type
 
-Import enums and branded types into `data-gen.ts` too, without `type`: `import { Status } from "./types"`. Otherwise the generated code refers to them by their file's full path, which only exists on your machine.
+The generated code names an enum or branded type that `data-gen.ts` doesn't import as `import("./types").Status`. For the short name, import it without `type`: `import { Status } from "./types"`.
+
+A type that nothing exports has no such name. The generated code then uses the bare name, which doesn't compile, so export the type.
 
 ## Troubleshooting
 

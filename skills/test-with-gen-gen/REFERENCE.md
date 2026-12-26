@@ -4,7 +4,7 @@
 
 ```ts
 import type { User, Order } from "./types";
-// Generics, enums and branded types: import without `type`, so gen-gen can name them
+// Generics: import without `type`. Enums and branded types too, or generated code says import("./types").Status
 import { APIResponse, Status } from "./types";
 import { faker } from "@faker-js/faker";
 
@@ -71,7 +71,7 @@ Project-wide fallback function. Receives context about each property:
 - `rootTypeText` — name of root type being generated
 - `propertyPath` — array from root to this property
 - `propertyName` — leaf property name
-- `typeText` — resolved TypeScript type
+- `typeText` — resolved TypeScript type, such as `import("./types").Status` if data-gen.ts doesn't import it
 - `aliasTypeText` — type alias name if it exists
 
 Return a faker function (e.g., `() => faker.string.uuid()`) or `undefined` to use defaults.

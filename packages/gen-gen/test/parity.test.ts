@@ -148,29 +148,7 @@ async function outcome(run: typeof generateDataFile, cwd: string) {
 }
 
 /**
- * A difference: with deep merge, 0.2.0 typed overrides as `Partial<T>`, which rejects nested partial
- * objects. Puts the types `actual` has into the published output: the helper types, one assertion,
- * and the signature of each function. None of it may change the JavaScript.
- */
-function withDeepOverrideTypes(published: string, actual: string): string {
-  if (!published.includes("\n    return __genGenMergeDeep(base, resolvedOverrides);\n")) {
-    return published;
-  }
-  const types = actual.slice(actual.indexOf("type __GenGenInstanceKey ="), actual.indexOf("function __genGenIsMergeable("));
-  const typed = published
-    .replace("type GenGenOverrides<T extends object> = Partial<T> | ((helpers: GenGenHelpers<T>) => Partial<T>);\n\n", () => types)
-    .replace("\n        : overrides;\n", "\n        : (overrides as Partial<T> | undefined);\n")
-    .replace(/^(export type .*CallbackParam = \(helpers: GenGenHelpers<([^]*?)>\) => )Partial<\2>;$/gm, "$1GenGenDeepPartial<$2>;")
-    .replace(/^(export function [^(]+\(overrides\?: )Partial</gm, "$1GenGenDeepPartial<");
-  expect(javascript(typed)).toBe(javascript(published));
-  return typed;
-}
-
-const javascript = (code: string): string =>
-  ts.transpile(code.slice(code.indexOf("export type FakerOverridePaths")), {target: ts.ScriptTarget.ESNext, removeComments: true});
-
-/**
- * A difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
+ * One difference: 0.2.0 wrote `() => {} as T` for some arrays, which doesn't parse. Adds the
  * parentheses `actual` has around those casts to the published output, and changes nothing else.
  */
 function withFixedArrays(published: string, actual: string): string {
@@ -191,6 +169,41 @@ function withFixedArrays(published: string, actual: string): string {
   }
   return fixed;
 }
+
+/**
+ * Another difference: 0.2.0 named types that the input doesn't import by full path. The random files
+ * only have `types.ts` to import from.
+ */
+function withRelativeImports<T extends {content?: string; warnings?: string[]}>(expected: T, cwd: string): T {
+  const relative = (text: string): string => text.replaceAll(`import("${cwd}/types")`, 'import("./types")');
+  return {
+    ...expected,
+    ...(expected.content !== undefined && {content: relative(expected.content)}),
+    ...(expected.warnings && {warnings: expected.warnings.map(relative)}),
+  };
+}
+
+/**
+ * A third difference: with deep merge, 0.2.0 typed overrides as `Partial<T>`, which rejects nested partial
+ * objects. Puts the types `actual` has into the published output: the helper types, one assertion,
+ * and the signature of each function. None of it may change the JavaScript.
+ */
+function withDeepOverrideTypes(published: string, actual: string): string {
+  if (!published.includes("\n    return __genGenMergeDeep(base, resolvedOverrides);\n")) {
+    return published;
+  }
+  const types = actual.slice(actual.indexOf("type __GenGenInstanceKey ="), actual.indexOf("function __genGenIsMergeable("));
+  const typed = published
+    .replace("type GenGenOverrides<T extends object> = Partial<T> | ((helpers: GenGenHelpers<T>) => Partial<T>);\n\n", () => types)
+    .replace("\n        : overrides;\n", "\n        : (overrides as Partial<T> | undefined);\n")
+    .replace(/^(export type .*CallbackParam = \(helpers: GenGenHelpers<([^]*?)>\) => )Partial<\2>;$/gm, "$1GenGenDeepPartial<$2>;")
+    .replace(/^(export function [^(]+\(overrides\?: )Partial</gm, "$1GenGenDeepPartial<");
+  expect(javascript(typed)).toBe(javascript(published));
+  return typed;
+}
+
+const javascript = (code: string): string =>
+  ts.transpile(code.slice(code.indexOf("export type FakerOverridePaths")), {target: ts.ScriptTarget.ESNext, removeComments: true});
 
 /** Syntax errors in the generated section. The input above it can be broken on purpose. */
 function syntaxErrors(content: string): string[] {
@@ -215,7 +228,7 @@ describe("parity with published 0.2.0", () => {
       const {types, input} = inputFiles(seed);
       await fs.writeFile(path.join(cwd, "types.ts"), types);
       await fs.writeFile(path.join(cwd, "data-gen.ts"), input);
-      const expected = await outcome(published as typeof generateDataFile, cwd);
+      const expected = withRelativeImports(await outcome(published as typeof generateDataFile, cwd), cwd);
       const actual = await outcome(generateDataFile, cwd);
       if ("content" in expected && "content" in actual) {
         const typed = withDeepOverrideTypes(expected.content, actual.content);

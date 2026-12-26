@@ -79,7 +79,7 @@ Index signatures (`[key: string]: T`) can't be generated because gen-gen doesn't
 
 ### Generated code contains `import("...").Type`
 
-A property has a type that `data-gen.ts` doesn't import, such as an enum or a branded string, so gen-gen refers to it by its file's full path. That path only exists on your machine, so `--check` fails everywhere else. Import the type without `type` and run gen-gen again:
+A property has a type that `data-gen.ts` doesn't import, such as an enum or a branded string. gen-gen names it by its path from `data-gen.ts`, as in `import("./types").Status`, or by its package. That works as it is. If you prefer the short name, import the type without `type` and run gen-gen again:
 
 ```ts
 import { Status } from "./types";
@@ -87,6 +87,12 @@ import type { Ticket } from "./types";
 ```
 
 If your `tsconfig.json` sets `verbatimModuleSyntax`, TypeScript wants `import type` for branded types. That works too, but gen-gen warns that it skipped them.
+
+gen-gen 0.2.0 and older wrote the file's full path, such as `import("/Users/me/project/types").Status`, so `--check` failed on every other machine. Run gen-gen again to replace those paths.
+
+### `Cannot find name 'X'` in generated code
+
+A property has a type that its file doesn't export, so nothing outside that file can name it. Export the type and run gen-gen again.
 
 ### `FakerStrategy` has no effect
 

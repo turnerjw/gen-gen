@@ -33,6 +33,7 @@ gen-gen/
       generator.ts        # reads and writes data-gen.ts
       generate-source.ts  # finds types, overrides and settings, and runs the core
       type-reader.ts      # describes TypeScript types to the core
+      type-text.ts        # writes types as data-gen.ts can name them
       core.ts             # calls the WebAssembly core
       core-file.ts        # reads core.wasm from disk
       internal.ts         # what the Kubb plugin imports
@@ -68,9 +69,10 @@ TypeScript reads types and Blood writes code. `generate-source.ts` finds the typ
 
 The website's playground runs `generate-source.ts` and the core in the browser, so neither it nor what it imports may use Node's modules. `generator.ts` and `core-file.ts` do that part.
 
-Two rules keep the output stable:
+Three rules keep the output stable:
 
 - **Resolve types late.** TypeScript lists a union's members in the order it first resolved them. Resolving a type before the core asks for it can reorder the generated file.
+- **Never write a full path.** The same project must give the same file on every machine. `type-text.ts` names types that `data-gen.ts` doesn't import by the specifier TypeScript would import them with, such as `import("./types").Status`. It relies on parts of TypeScript that aren't public API, so check it when you update TypeScript.
 - **Match JavaScript's strings.** Sorting, trimming and lower-casing in `blood/core/text.blood` follow JavaScript's rules, not Blood's.
 
 The Kubb plugin uses the same core. Its `schema-reader.ts` takes the place of `type-reader.ts` and answers with expressions where a schema says more than a type, such as `faker.internet.email()` for `format: email`. The core writes only lists of one to three items, objects up to eight levels deep, and one object per function. Anything else is a hole in the first run that a further run of the core fills, which `values.ts` explains.
@@ -156,6 +158,7 @@ Tests live in `packages/gen-gen/test/`. The test files map to source modules:
 | `parity.test.ts` | The same output as published 0.2.0 on random input, from one run and from watch mode. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
 | `recursive-types.test.ts` | Types that contain themselves |
 | `override-types.test.ts` | Which overrides type-check, with `tsc` and the language service |
+| `type-imports.test.ts` | Types that `data-gen.ts` doesn't import: the same output in every folder, and on Windows |
 | `cli-core.test.ts` | Argument parsing, `--check`/`--dry-run` behavior |
 | `cli-watch.test.ts` | Watch mode: debounce, watcher refresh, diagnostics |
 | `watch-disk.test.ts` | Watch mode on real files, with the CLI running under Node |

@@ -31,7 +31,7 @@ Keys are matched in priority order (first match wins):
 3. `propertyName`: just the leaf property name
 4. Declared type text (the literal type annotation on the property)
 5. Type alias name (if the type is a named alias)
-6. Resolved type text
+6. Resolved type text, which is `import("./types").Status` for a type `data-gen.ts` doesn't import
 
 All matching is **case-insensitive** and whitespace is stripped.
 
@@ -104,7 +104,7 @@ The callback receives a context object with these fields:
 | `propertyPath` | `string[]` | Full path from root (e.g., `["profile", "settings", "theme"]`) |
 | `propertyName` | `string \| undefined` | The leaf property name (e.g., `"theme"`) |
 | `path` | `string` | Dot-joined path (e.g., `"profile.settings.theme"`) |
-| `typeText` | `string` | Resolved TypeScript type text (e.g., `"string"`) |
+| `typeText` | `string` | Resolved TypeScript type text (e.g., `"string"`). A type that `data-gen.ts` doesn't import reads `import("./types").Status` |
 | `aliasTypeText` | `string \| undefined` | The type alias name if one exists (e.g., `"UserId"`) |
 | `declaredTypeText` | `string \| undefined` | The literal type annotation text from source |
 

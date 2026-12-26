@@ -185,7 +185,7 @@ export function DocsSearch({open, onOpenChange}: {open: boolean; onOpenChange: (
                 value={query}
                 onValueChange={setQuery}
                 placeholder="Search documentation..."
-                className="min-w-0 flex-1 bg-foreground px-4 py-3 text-base text-background outline-none placeholder:text-docs-muted sm:text-sm"
+                className="min-w-0 flex-1 bg-foreground px-4 py-3 text-base text-background placeholder:text-docs-muted focus-visible:-outline-offset-2 sm:text-sm"
               />
               <Dialog.Close className="mr-2 px-2 py-1 text-xs text-docs-muted transition-colors hover:text-background">
                 Close

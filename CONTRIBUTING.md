@@ -26,7 +26,7 @@ This is a Bun workspaces monorepo. Root `package.json` declares two workspaces:
 ```
 gen-gen/
   blood/                  # the generator core, written in Blood
-    core/                 # names, overrides, emitted code, edits to the user's file, when watch mode runs
+    core/                 # names, overrides, emitted code, how values end, edits to the user's file, when watch mode runs
     wasm/                 # the WebAssembly exports and the JavaScript imports they need
   packages/gen-gen/       # the main npm package (library + CLI + Vite plugin)
     src/
@@ -68,6 +68,8 @@ gen-gen/
 TypeScript reads types and Blood writes code. `generate-source.ts` finds the types, overrides and settings in `data-gen.ts` and passes them to the core as JSON. The core then asks for one type at a time, through the `Host` service in `blood/core/types.blood`, and returns the whole new file.
 
 The website's playground runs `generate-source.ts` and the core in the browser, so neither it nor what it imports may use Node's modules. `generator.ts` and `core-file.ts` do that part.
+
+The core describes each function's value as a tree before it writes any code. `blood/core/value.blood` then finds the calls that lead back to their own function and gives them a way to end: `__genGenNested(() => value, () => end)` uses `end` inside another such `value`. Files without such calls don't get that helper. Types without a function of their own are written one level into themselves instead. `value_tests.blood` checks that three functions that call each other in any way end, and `emit_tests.blood` checks random types.
 
 Three rules keep the output stable:
 
@@ -156,7 +158,7 @@ Tests live in `packages/gen-gen/test/`. The test files map to source modules:
 |---|---|
 | `generator.test.ts` | Core generation: type parsing, code emission, overrides, strategies, config, warnings |
 | `parity.test.ts` | The same output as published 0.2.0 on random input, from one run and from watch mode. `PARITY_CASES=500` searches further, and `PARITY_SEED` repeats a failure |
-| `recursive-types.test.ts` | Types that contain themselves |
+| `recursive-types.test.ts` | Types that contain themselves, with random types whose values are checked. `RECURSION_CASES=400` searches further, and `RECURSION_SEED` repeats a failure |
 | `type-imports.test.ts` | Types that `data-gen.ts` doesn't import: the same output in every folder, and on Windows |
 | `cli-core.test.ts` | Argument parsing, `--check`/`--dry-run` behavior |
 | `cli-watch.test.ts` | Watch mode: debounce, watcher refresh, diagnostics |

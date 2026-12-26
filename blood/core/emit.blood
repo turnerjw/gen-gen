@@ -4,9 +4,14 @@ namespace gengen.emit;
 /// Objects nested deeper than this become `{} as T`.
 const MAX_DEPTH: u64 = 8
 
+/// How far to look for the way back to a type. Generic types can grow forever, as in
+/// `interface Box<T> { next?: Box<T[]> }`, so types that go on for longer count as containing themselves.
+const MAX_TYPES: u64 = 1000
+const MAX_LEVELS: u64 = 12
+
 pub struct Emitter {
-    /// Type text to the function that generates it.
-    priv functions: Map<str, str>
+    /// Type text to the number of the function that generates it.
+    priv functions: Map<str, u64>
     /// The types being written right now. Meeting one again means the type contains itself.
     priv active: Set<str>
     /// The arrays being written inside the innermost object. `type Json = string | Json[]` contains
@@ -15,6 +20,12 @@ pub struct Emitter {
     /// The unions being written inside the innermost object or array. TypeScript flattens a union in
     /// a union, but an API schema can hold one that contains itself.
     priv unions: Vec<str>
+    /// Where a type was cut off, by the number in its `Endless`.
+    priv cuts: Vec<Cut>
+    /// Whether this is the second time around, after which a type in itself is endless.
+    priv again: bool
+    /// Whether an object type contains itself, by its text.
+    priv recursive: Map<str, bool>
     pub overrides: gengen.select.Overrides
     priv has_strategy: bool
     priv omit_optional: bool
@@ -23,19 +34,26 @@ pub struct Emitter {
     priv paths: Set<str>
 }
 
+/// An object that was too deep, or inside an object of its own type.
+priv struct Cut { id: u32, text: str, depth: u64, root: str, path: Vec<str> }
+
 pub struct Output {
     pub content: str
     pub warnings: Vec<str>
 }
 
-pub fn functions(request: gengen.Request, targets: [gengen.Target]) -> Output needs { gengen.Host } fails { std.json.Bad } {
-    let names: Map<str, str> = Map.new()
-    for target in targets { names.insert(gengen.Host.describe(target.ty)?.text.clone(), target.function_name.clone()) }
+/// The value of each target's function, and the emitter that wrote them.
+priv fn written(request: gengen.Request, targets: [gengen.Target]) -> (Emitter, Vec<gengen.value.Value>) needs { gengen.Host } fails { std.json.Bad } {
+    let numbers: Map<str, u64> = Map.new()
+    for i in 0..targets.len() { numbers.insert(gengen.Host.describe(targets[i].ty)?.text.clone(), i) }
     let e = Emitter {
-        functions: names,
+        functions: numbers,
         active: Set.new(),
         arrays: [],
         unions: [],
+        cuts: [],
+        again: false,
+        recursive: Map.new(),
         overrides: gengen.select.Overrides.new(request.overrides)?,
         has_strategy: request.has_strategy,
         omit_optional: request.omit_optional,
@@ -43,9 +61,22 @@ pub fn functions(request: gengen.Request, targets: [gengen.Target]) -> Output ne
         warnings: Set.new(),
         paths: Set.new(),
     }
+    let first: Vec<gengen.value.Value> = []
+    for target in targets { first.push(e.object(target.ty, 1, target.type_text, [])?) }
+    // Reading a type can change the order TypeScript lists another union in, so types that contain
+    // themselves are read further only once everything else is written.
+    let settled: Vec<gengen.value.Value> = []
+    for v in first { settled.push(e.settle(v, false)?) }
+    (e, gengen.value.finish(move settled))
+}
+
+pub fn functions(request: gengen.Request, targets: [gengen.Target]) -> Output needs { gengen.Host } fails { std.json.Bad } {
+    let (e, values) = written(request, targets)?
+    let names = [t.function_name.clone() for t in targets]
     let sections: Vec<str> = []
-    for target in targets { sections.push(e.function(target)?) }
+    for i in 0..targets.len() { sections.push(function(targets[i], values[i].code(names))) }
     let content = "${override_paths(e.paths)}\n\n${gengen.runtime.helpers(request.deep_merge)}"
+    if values.any({ v => v.needs_helper() }) { content.push("\n\n${gengen.value.HELPER.trim()}") }
     for section in sections {
         content.push("\n\n")
         content.push(section)
@@ -67,47 +98,99 @@ priv fn override_paths(paths: Set<str>) -> str {
     out
 }
 
-priv fn Emitter.function(mut e: Emitter, target: gengen.Target) -> str needs { gengen.Host } fails { std.json.Bad } {
+priv fn function(target: gengen.Target, body: str) -> str {
     let text = target.type_text
     let name = target.function_name
     let param = "${gengen.text.pascal_case(name)}CallbackParam"
-    let body = e.object(target.ty, 1, text, [])?
     "export type ${param} = (helpers: GenGenHelpers<${text}>) => Partial<${text}>;\n\nexport function ${name}(overrides?: Partial<${text}> | ${param}): ${text} {\n  const base: ${text} = ${indent(body)};\n  const generate = __genGenCreateHelper(base);\n  return generate(overrides);\n}"
 }
 
-/// An object literal with a line per property.
-priv fn Emitter.object(mut e: Emitter, id: u32, depth: u64, root: str, path: [str]) -> str needs { gengen.Host } fails { std.json.Bad } {
+/// An object with all of its properties.
+priv fn Emitter.object(mut e: Emitter, id: u32, depth: u64, root: str, path: [str]) -> gengen.value.Value needs { gengen.Host } fails { std.json.Bad } {
     let members = gengen.Host.members(id)?
     e.note_index_signature(members, root, path)
     e.literal(members, depth, root, path)?
 }
 
-priv fn Emitter.literal(mut e: Emitter, members: gengen.Members, depth: u64, root: str, path: [str]) -> str needs { gengen.Host } fails { std.json.Bad } {
-    let out = "{"
+priv fn Emitter.literal(mut e: Emitter, members: gengen.Members, depth: u64, root: str, path: [str]) -> gengen.value.Value needs { gengen.Host } fails { std.json.Bad } {
+    let fields: Vec<gengen.value.Field> = []
     for p in members.properties {
         if e.omit_optional && p.optional { continue }
         let value = if p.ignored { ignored(gengen.Host.describe(p.ty)?) } else {
-            let inner = [s.clone() for s in path]
-            inner.push(p.name.clone())
-            e.value(p.ty, depth + 1, root, inner, p.declared)?
+            e.value(p.ty, depth + 1, root, below(path, p.name), p.declared)?
         }
         let key = if gengen.text.needs_quotes(p.name) { gengen.text.quote(p.name) } else { p.name.clone() }
-        out.push("\n  ${key}: ${indent(value)},")
+        fields.push(gengen.value.Field { key, value })
     }
-    out.push("\n}")
-    out
+    .Object { fields }
+}
+
+priv fn below(path: [str], name: str) -> Vec<str> {
+    let inner = [s.clone() for s in path]
+    inner.push(name.clone())
+    inner
 }
 
 /// The value of a property marked with `@gen-gen-ignore`.
-priv fn ignored(t: gengen.Type) -> str {
-    if t.shape is .Object { "{} as ${t.text}" } else { "undefined as unknown as ${t.text}" }
+priv fn ignored(t: gengen.Type) -> gengen.value.Value {
+    code(if t.shape is .Object { "{} as ${t.text}" } else { "undefined as unknown as ${t.text}" })
 }
 
-priv fn indent(s: str) -> str { s.replace("\n", "\n  ") }
+priv fn code(move text: str) -> gengen.value.Value { .Code { text } }
 
-priv fn Emitter.value(mut e: Emitter, id: u32, depth: u64, root: str, path: [str], declared: Option<str>) -> str needs { gengen.Host } fails { std.json.Bad } {
+pub fn indent(s: str) -> str { s.replace("\n", "\n  ") }
+
+priv fn Emitter.value(mut e: Emitter, id: u32, depth: u64, root: str, path: [str], declared: Option<str>) -> gengen.value.Value needs { gengen.Host } fails { std.json.Bad } {
     let t = gengen.Host.describe(id)?
     if !path.is_empty() { e.paths.insert("${root}.${std.text.join([s.clone() for s in path], ".")}") }
+    if e.rule(t, root, path, declared)? is .Some(rule) { return code(apply(rule)) }
+    match t.shape {
+        .Branded { base } => {
+            let value = primitive(base)
+            code(if t.text == base.name() { value } else { "${value} as ${t.text}" })
+        }
+        .Enum { values } => {
+            code(if values.len() == 1 { "${values[0]} as ${t.text}" } else { "${gengen.value.pick(values)} as ${t.text}" })
+        }
+        .Literal { value, .. } => code(value.clone())
+        .Primitive { of } => code(primitive(of))
+        .Null => code("null")
+        .Undefined => code("undefined")
+        .Union { members } => {
+            if e.unions.contains(t.text) { return .Endless { text: t.text.clone(), cut: .None } }
+            e.unions.push(t.text.clone())
+            let value = e.union(members, depth, root, path, declared)?
+            e.unions.truncate(e.unions.len() - 1)
+            value
+        }
+        .Array { item } => {
+            if e.arrays.contains(t.text) { return .Empty }
+            e.arrays.push(t.text.clone())
+            let unions = std.mem.take(mut e.unions)
+            let each = match item {
+                .Some(inner) => e.value(inner, depth + 1, root, path, declared)?
+                .None => code(primitive(.String))
+            }
+            e.unions = move unions
+            e.arrays.truncate(e.arrays.len() - 1)
+            .List { item: each }
+        }
+        .Date => e.generated(t.text) ?? code("faker.date.recent()")
+        .Any => e.generated(t.text) ?? code("faker.word.noun() as any")
+        .Unknown => e.generated(t.text) ?? code("faker.word.noun() as unknown")
+        .Opaque => e.generated(t.text) ?? code("{} as ${t.text}")
+        .Object => {
+            if e.generated(t.text) is .Some(call) { return call }
+            if depth <= MAX_DEPTH && !e.active.contains(t.text) { return e.nested(id, t.text, depth, root, path)? }
+            if depth <= MAX_DEPTH && e.again { return .Endless { text: t.text.clone(), cut: .None } }
+            e.cuts.push(Cut { id, text: t.text.clone(), depth, root: root.clone(), path: [s.clone() for s in path] })
+            .Endless { text: t.text.clone(), cut: .Some(e.cuts.len() - 1) }
+        }
+    }
+}
+
+/// The user's expression for a value, if an override or the strategy has one.
+priv fn Emitter.rule(mut e: Emitter, t: gengen.Type, root: str, path: [str], declared: Option<str>) -> Option<gengen.Rule> needs { gengen.Host } fails { std.json.Bad } {
     let site = gengen.Site {
         root_type_text: root.clone(),
         property_path: [s.clone() for s in path],
@@ -115,72 +198,130 @@ priv fn Emitter.value(mut e: Emitter, id: u32, depth: u64, root: str, path: [str
         alias_type_text: t.alias.clone(),
         declared_type_text: declared.clone(),
     }
-    if e.overrides.find(site)? is .Some(rule) { return apply(rule) }
-    if e.has_strategy {
-        if gengen.Host.strategy(site)? is .Some(rule) { return apply(rule) }
+    if e.overrides.find(site)? is .Some(rule) { return .Some(rule) }
+    if e.has_strategy { gengen.Host.strategy(site)? } else { .None }
+}
+
+/// An object inside another one.
+priv fn Emitter.nested(mut e: Emitter, id: u32, text: str, depth: u64, root: str, path: [str]) -> gengen.value.Value needs { gengen.Host } fails { std.json.Bad } {
+    e.active.insert(text.clone())
+    let members = gengen.Host.members(id)?
+    e.note_index_signature(members, root, path)
+    let arrays = std.mem.take(mut e.arrays)
+    let unions = std.mem.take(mut e.unions)
+    let nested = if members.properties.is_empty() { code("{} as ${text}") } else {
+        e.literal(members, depth + 1, root, path)?
     }
-    match t.shape {
-        .Branded { base } => {
-            let value = primitive(base)
-            if t.text == base.name() { value } else { "${value} as ${t.text}" }
-        }
-        .Enum { values } => {
-            if values.len() == 1 { "${values[0]} as ${t.text}" } else { "${pick(values)} as ${t.text}" }
-        }
-        .Literal { value, .. } => value.clone()
-        .Primitive { of } => primitive(of)
-        .Null => "null"
-        .Undefined => "undefined"
-        .Union { members } => {
-            if e.unions.contains(t.text) { return "{} as ${t.text}" }
-            e.unions.push(t.text.clone())
-            let value = e.union(members, depth, root, path, declared)?
-            e.unions.truncate(e.unions.len() - 1)
-            value
-        }
-        .Array { item } => {
-            if e.arrays.contains(t.text) { return "[]" }
-            e.arrays.push(t.text.clone())
-            let unions = std.mem.take(mut e.unions)
-            let each = match item {
-                .Some(inner) => e.value(inner, depth + 1, root, path, declared)?
-                .None => primitive(.String)
+    e.arrays = move arrays
+    e.unions = move unions
+    let _ = e.active.remove(text)
+    nested
+}
+
+priv fn Emitter.generated(e: Emitter, text: str) -> Option<gengen.value.Value> {
+    match e.functions.get_cloned(text) { .Some(to) => .Some(.Call { to, text: text.clone() }), .None => .None }
+}
+
+/// The value with an answer for everything that was cut off. A type inside itself is written once
+/// more, so that it has a level of children. One that is too deep stays `{} as T`, unless the
+/// property it is in is `endless`: then a list or a choice around it can end instead.
+priv fn Emitter.settle(mut e: Emitter, v: gengen.value.Value, endless: bool) -> gengen.value.Value needs { gengen.Host } fails { std.json.Bad } {
+    match v {
+        .Endless { text, cut } => {
+            let .Some(number) = cut else { return v.clone() }
+            let at = e.cuts[number].clone()
+            if at.depth > MAX_DEPTH {
+                return if endless { .Endless { text: text.clone(), cut: .None } } else { code("{} as ${text}") }
             }
-            e.unions = move unions
-            e.arrays.truncate(e.arrays.len() - 1)
-            // After an arrow, JavaScript reads a brace as the start of the function's body.
-            let body = if each.trim().starts_with("{") { "(${each})" } else { each }
-            "Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, () => ${body})"
+            e.again = true
+            let more = e.nested(at.id, text, at.depth, at.root, at.path)?
+            e.again = false
+            e.settle(more, false)?
         }
-        .Date => e.generated(t.text) ?? "faker.date.recent()"
-        .Any => e.generated(t.text) ?? "faker.word.noun() as any"
-        .Unknown => e.generated(t.text) ?? "faker.word.noun() as unknown"
-        .Opaque => e.generated(t.text) ?? "{} as ${t.text}"
-        .Object => {
-            if e.generated(t.text) is .Some(call) { return call }
-            if depth > MAX_DEPTH || e.active.contains(t.text) { return "{} as ${t.text}" }
-            e.active.insert(t.text.clone())
-            let members = gengen.Host.members(id)?
-            e.note_index_signature(members, root, path)
-            let arrays = std.mem.take(mut e.arrays)
-            let unions = std.mem.take(mut e.unions)
-            let nested = if members.properties.is_empty() { "{} as ${t.text}" } else {
-                e.literal(members, depth + 1, root, path)?
+        .Object { fields } => {
+            let settled: Vec<gengen.value.Field> = []
+            for f in fields {
+                let numbers: Vec<u64> = []
+                push_cuts(f.value, mut numbers)
+                let recursive = false
+                for n in numbers {
+                    let at = e.cuts[n].clone()
+                    if at.depth > MAX_DEPTH && e.contains_itself(at)? { recursive = true }
+                }
+                settled.push(gengen.value.Field { key: f.key.clone(), value: e.settle(f.value, recursive)? })
             }
-            e.arrays = move arrays
-            e.unions = move unions
-            let _ = e.active.remove(t.text)
-            nested
+            .Object { fields: settled }
         }
+        .List { item } => .List { item: e.settle(item, endless)? }
+        .Maybe { value, none } => .Maybe { value: e.settle(value, endless)?, none: none.clone() }
+        .Pick { values, none } => {
+            let settled: Vec<gengen.value.Value> = []
+            for m in values { settled.push(e.settle(m, endless)?) }
+            .Pick { values: settled, none: none.clone() }
+        }
+        .Code { .. } | .Call { .. } | .Empty | .Nested { .. } => v.clone()
     }
 }
 
-priv fn Emitter.generated(e: Emitter, text: str) -> Option<str> {
-    match e.functions.get_view(text) { .Some(name) => .Some("${name}()"), .None => .None }
+/// The numbers of the cuts in a property's value, but not in the objects it holds.
+priv fn push_cuts(v: gengen.value.Value, mut out: Vec<u64>) {
+    match v {
+        .Endless { cut: .Some(number), .. } => out.push(number)
+        .List { item } => push_cuts(item, mut out)
+        .Maybe { value, .. } => push_cuts(value, mut out)
+        .Pick { values, .. } => { for m in values { push_cuts(m, mut out) } }
+        _ => {}
+    }
+}
+
+/// A type that another one holds, `level` objects further in.
+priv struct Part { id: u32, level: u64, path: Vec<str>, declared: Option<str> }
+
+/// Whether an object's type holds itself, other than behind an override.
+priv fn Emitter.contains_itself(mut e: Emitter, at: Cut) -> bool needs { gengen.Host } fails { std.json.Bad } {
+    if e.recursive.get_cloned(at.text) is .Some(known) { return known }
+    // Looking is not using: it mustn't change the warnings about unused overrides.
+    let overrides = e.overrides.clone()
+    let found = e.leads_to_itself(at)?
+    e.overrides = move overrides
+    e.recursive.insert(at.text.clone(), found)
+    found
+}
+
+priv fn Emitter.leads_to_itself(mut e: Emitter, at: Cut) -> bool needs { gengen.Host } fails { std.json.Bad } {
+    let seen: Set<str> = Set.new()
+    let queue: Vec<Part> = []
+    e.push_parts(mut queue, at.id, 1, at.path)?
+    let next: u64 = 0
+    while next < queue.len() {
+        let part = queue[next].clone()
+        next += 1
+        let t = gengen.Host.describe(part.id)?
+        if seen.contains(t.text) || e.rule(t, at.root, part.path, part.declared)? is .Some(_) { continue }
+        if t.text == at.text { return true }
+        seen.insert(t.text.clone())
+        if seen.len() > MAX_TYPES || part.level > MAX_LEVELS { return true }
+        match t.shape {
+            .Union { members } => {
+                for m in members { if m is .Other { ty } { queue.push(Part { id: ty, ..part.clone() }) } }
+            }
+            .Array { item: .Some(ty) } => queue.push(Part { id: ty, ..part.clone() })
+            .Object => e.push_parts(mut queue, part.id, part.level + 1, part.path)?
+            _ => {}
+        }
+    }
+    false
+}
+
+priv fn Emitter.push_parts(e: Emitter, mut queue: Vec<Part>, id: u32, level: u64, path: [str]) needs { gengen.Host } fails { std.json.Bad } {
+    for p in gengen.Host.members(id)?.properties {
+        if p.ignored || (e.omit_optional && p.optional) { continue }
+        queue.push(Part { id: p.ty, level, path: below(path, p.name), declared: p.declared.clone() })
+    }
 }
 
 /// `T | null` is sometimes null. Other unions pick between their members, never null or undefined.
-priv fn Emitter.union(mut e: Emitter, members: [gengen.Member], depth: u64, root: str, path: [str], declared: Option<str>) -> str needs { gengen.Host } fails { std.json.Bad } {
+priv fn Emitter.union(mut e: Emitter, members: [gengen.Member], depth: u64, root: str, path: [str], declared: Option<str>) -> gengen.value.Value needs { gengen.Host } fails { std.json.Bad } {
     let has_null = false
     let has_undefined = false
     let present: Vec<u32> = []
@@ -198,26 +339,24 @@ priv fn Emitter.union(mut e: Emitter, members: [gengen.Member], depth: u64, root
             .Other { ty } => present.push(ty)
         }
     }
-    if present.is_empty() { return "undefined" }
-    if present.len() == 1 && (has_null || has_undefined) {
-        let value = e.value(present[0], depth + 1, root, path, declared)?
-        return "faker.datatype.boolean() ? ${value} : ${if has_null { "null" } else { "undefined" }}"
+    if present.is_empty() { return code("undefined") }
+    let none: Option<str> = if has_null { .Some("null") } else { if has_undefined { .Some("undefined") } else { .None } }
+    if present.len() == 1 && none is .Some(text) {
+        return .Maybe { value: e.value(present[0], depth + 1, root, path, declared)?, none: text.clone() }
     }
     if literals.len() == present.len() && all_same(kinds) {
-        if kinds[0] != .Boolean { return pick(literals) }
-        return if all_same(literals) { literals[0].clone() } else { primitive(.Boolean) }
+        if kinds[0] != .Boolean { return code(gengen.value.pick(literals)) }
+        return code(if all_same(literals) { literals[0].clone() } else { primitive(.Boolean) })
     }
-    let branches: Vec<str> = []
-    for id in present { branches.push(e.value(id, depth + 1, root, path, declared)?) }
-    pick(branches)
+    let values: Vec<gengen.value.Value> = []
+    for id in present { values.push(e.value(id, depth + 1, root, path, declared)?) }
+    .Pick { values, none }
 }
 
 priv fn all_same<T: Eq>(items: [T]) -> bool {
     for item in items { if item != items[0] { return false } }
     true
 }
-
-priv fn pick(values: Vec<str>) -> str { "faker.helpers.arrayElement([${std.text.join(values, ", ")}])" }
 
 priv fn apply(rule: gengen.Rule) -> str {
     match rule.invoke_mode {

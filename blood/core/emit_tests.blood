@@ -9,12 +9,13 @@ priv fn Graph.random(mut t: std.Tape) -> Graph {
     let members: Vec<gengen.Members> = []
     for i in 0..n {
         let shape: gengen.Shape = if i == 0 { .Object } else {
-            match t.pick(8) {
+            match t.pick(9) {
                 0 => .Primitive { of: .String }
                 1 => .Array { item: .Some(t.pick(n).to_u32()) }
                 2 => .Union { members: [.Null, .Other { ty: t.pick(n).to_u32() }] }
                 3 => .Union { members: [.Other { ty: t.pick(n).to_u32() }, .Other { ty: t.pick(n).to_u32() }] }
                 4 => .Date
+                5 => .Union { members: [.Undefined, .Other { ty: t.pick(n).to_u32() }, .Other { ty: t.pick(n).to_u32() }] }
                 _ => .Object
             }
         }
@@ -37,9 +38,20 @@ layer Fixed(graph: view Graph): gengen.Host {
     fn lower(text: str) -> str { std.text.lower(text) }
 }
 
-priv fn request(omit_optional: bool) -> gengen.Request {
+/// A function for the first type, and for some of the other objects.
+priv fn Graph.targets(g: Graph, mut t: std.Tape) -> Vec<gengen.Target> {
+    let targets: Vec<gengen.Target> = []
+    for i in 0..g.types.len() {
+        if i == 0 || (g.types[i].shape is .Object && t.pick(2) == 0) {
+            targets.push(gengen.Target { function_name: "generateT${i}", type_text: "T${i}", ty: i.to_u32() })
+        }
+    }
+    targets
+}
+
+priv fn request(move targets: Vec<gengen.Target>, omit_optional: bool) -> gengen.Request {
     gengen.Request {
-        source: "", marker: "m", targets: [gengen.Target { function_name: "generateT0", type_text: "T0", ty: 0 }],
+        source: "", marker: "m", targets,
         include: [], exclude: [], overrides: [], has_strategy: false, deep_merge: true, omit_optional,
         warn_index_signatures: false,
     }
@@ -54,12 +66,22 @@ priv fn count(s: str, c: u8) -> u64 {
 test "any type graph, recursive or not, gives a finished function that parses" {
     verify.property(seed: 31, trials: 1500) { mut t =>
         let graph = Graph.random(mut t)
-        let r = request(t.pick(2) == 0)
+        let r = request(graph.targets(mut t), t.pick(2) == 0)
         provide { Fixed(graph) } {
             let out = (functions(r, r.targets) ?? Output { content: "(", warnings: [] }).content
             // JavaScript reads a brace after an arrow as the function's body, not as an object.
             let arrows = !out.contains("() => {")
             arrows && count(out, '{') == count(out, '}') && count(out, '(') == count(out, ')') && count(out, '[') == count(out, ']')
+        }
+    }
+}
+
+test "any type graph gives functions that all return" {
+    verify.property(seed: 47, trials: 3000) { mut t =>
+        let graph = Graph.random(mut t)
+        let r = request(graph.targets(mut t), t.pick(2) == 0)
+        provide { Fixed(graph) } {
+            (try written(r, r.targets)) is .Ok(result) && gengen.value.all_end(result.1)
         }
     }
 }

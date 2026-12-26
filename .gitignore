@@ -36,3 +36,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Claude Code worktrees
 .claude/worktrees/
+
+# Blood core, compiled by `bun run build:core`
+packages/gen-gen/src/core.wasm
+blood/.blood

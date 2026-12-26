@@ -1,0 +1,11 @@
+/// The WebAssembly module that ships in `@trnr/gen-gen`.
+Package {
+    name: "gengen-wasm"
+    entry: "gengen_wasm.gen_gen_generate"
+    deps: [Dep { name: "gengen" }]
+    caps: []
+    ffi: Ffi {
+        symbols: ["gen_gen_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

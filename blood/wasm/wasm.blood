@@ -1,0 +1,51 @@
+namespace gengen_wasm;
+
+/// The JavaScript side. A question returns its answer's length in bytes, and `take` copies it.
+/// Questions and answers are JSON.
+pub extern service Js {
+    fn describe(id: u32) -> u32 = "gen_gen_describe";
+    fn members(id: u32) -> u32 = "gen_gen_members";
+    fn strategy(site: [u8]) -> u32 = "gen_gen_strategy";
+    fn lower(text: [u8]) -> u32 = "gen_gen_lower";
+    fn take(mut out: [u8]) = "gen_gen_take";
+    fn finish(response: [u8]) = "gen_gen_finish";
+}
+
+priv fn answer(len: u32) -> Vec<u8> needs { Js } {
+    let bytes = Vec.filled<u8>(len.to_u64(), 0)
+    Js.take(mut bytes)
+    bytes
+}
+
+layer JsHost: gengen.Host needs { Js } {
+    fn describe(id: u32) -> gengen.Type fails { std.json.Bad } {
+        std.json.decode_bytes<gengen.Type>(answer(Js.describe(id)))?
+    }
+    fn members(id: u32) -> gengen.Members fails { std.json.Bad } {
+        std.json.decode_bytes<gengen.Members>(answer(Js.members(id)))?
+    }
+    fn strategy(site: gengen.Site) -> Option<gengen.Rule> fails { std.json.Bad } {
+        std.json.decode_bytes<Option<gengen.Rule>>(answer(Js.strategy(std.bytes.of_str(std.json.encode(site)))))?
+    }
+    fn lower(text: str) -> str fails { std.json.Bad } {
+        std.json.decode_bytes<str>(answer(Js.lower(std.bytes.of_str(text))))?
+    }
+}
+
+/// Runs one request. Returns 0 after calling `finish` with the response, or 1 after calling it with
+/// what was wrong with the JSON it got.
+@export("gen_gen_generate")
+pub fn gen_gen_generate(request: [u8]) -> u32 needs { Js } {
+    provide { JsHost } {
+        try {
+            let response = gengen.generate(std.json.decode_bytes<gengen.Request>(request)?)?
+            Js.finish(std.bytes.of_str(std.json.encode(response)))
+            0
+        } catch {
+            e => {
+                Js.finish(std.bytes.of_str(e.format()))
+                1
+            }
+        }
+    }
+}

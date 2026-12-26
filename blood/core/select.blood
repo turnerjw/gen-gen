@@ -1,0 +1,144 @@
+/// Which targets to generate, and which override applies to a value.
+namespace gengen.select;
+
+pub struct Selection {
+    pub targets: Vec<gengen.Target>
+    pub warnings: Vec<str>
+}
+
+/// Keeps one target per type, then applies the include and exclude filters.
+pub fn targets(all: [gengen.Target], include: [str], exclude: [str]) -> Selection needs { gengen.Host } fails { std.json.Bad } {
+    let wanted = Filter.new(include)?
+    let unwanted = Filter.new(exclude)?
+    let seen: Set<str> = Set.new()
+    let kept: Vec<gengen.Target> = []
+    for target in all {
+        if !seen.insert(target.type_text.clone()) { continue }
+        let keys = target_keys(target)?
+        let included = wanted.matches(keys)
+        let excluded = unwanted.matches(keys)
+        if (included || wanted.names.len() == 0) && !excluded { kept.push(target.clone()) }
+    }
+    let warnings: Vec<str> = []
+    if wanted.unmatched() is .Some(names) { warnings.push("Unmatched include filters: ${names}") }
+    if unwanted.unmatched() is .Some(names) { warnings.push("Unmatched exclude filters: ${names}") }
+    Selection { targets: kept, warnings }
+}
+
+/// A target answers to its type, its function's name, and that name without `generate`.
+priv fn target_keys(target: gengen.Target) -> Vec<str> needs { gengen.Host } fails { std.json.Bad } {
+    let name = target.function_name
+    let keys = [gengen.text.normalize_key(target.type_text)?, gengen.text.normalize_key(name)?]
+    if name.starts_with("generate") { keys.push(gengen.text.normalize_key(name[8..name.len()])?) }
+    keys
+}
+
+priv struct Filter {
+    /// Normalized name to the name as the user wrote it.
+    names: Map<str, str>
+    matched: Set<str>
+}
+
+priv fn Filter.new(entries: [str]) -> Filter needs { gengen.Host } fails { std.json.Bad } {
+    let names: Map<str, str> = Map.new()
+    for entry in entries {
+        let key = gengen.text.normalize_key(entry)?
+        if !key.is_empty() && !names.contains(key) { names.insert(key, entry.clone()) }
+    }
+    Filter { names, matched: Set.new() }
+}
+
+priv fn Filter.matches(mut f: Filter, keys: [str]) -> bool {
+    let any = false
+    for key in keys {
+        if f.names.contains(key) {
+            f.matched.insert(key.clone())
+            any = true
+        }
+    }
+    any
+}
+
+priv fn Filter.unmatched(f: Filter) -> Option<str> {
+    let left: Vec<str> = []
+    for key in f.names.keys_view() {
+        if !f.matched.contains(key) { left.push(f.names.get_cloned(key) ?? "") }
+    }
+    if left.is_empty() { .None } else { .Some(std.text.join(left, ", ")) }
+}
+
+/// The user's overrides, and which of them were used.
+pub struct Overrides {
+    priv rules: Map<str, gengen.Override>
+    priv used: Set<str>
+    /// Every key that would have matched something, normalized, to how it is written.
+    priv visited: Map<str, str>
+}
+
+pub fn Overrides.new(entries: [gengen.Override]) -> Overrides needs { gengen.Host } fails { std.json.Bad } {
+    let rules: Map<str, gengen.Override> = Map.new()
+    for entry in entries { rules.insert(gengen.text.normalize_key(entry.source_key)?, entry.clone()) }
+    Overrides { rules, used: Set.new(), visited: Map.new() }
+}
+
+/// The most specific override for a site: full path, path, property name, then the type's names.
+pub fn Overrides.find(mut o: Overrides, site: gengen.Site) -> Option<gengen.Rule> needs { gengen.Host } fails { std.json.Bad } {
+    let path = std.text.join(site.property_path, ".")
+    let last = if site.property_path.is_empty() { "" } else {
+        site.property_path[site.property_path.len() - 1].clone()
+    }
+    let candidates = [
+        "${site.root_type_text}.${path}",
+        path,
+        last,
+        site.declared_type_text.clone() ?? "",
+        site.alias_type_text.clone() ?? "",
+        site.type_text.clone(),
+    ]
+    for raw in candidates {
+        let key = gengen.text.normalize_key(raw)?
+        if key.is_empty() { continue }
+        o.visited.insert(key.clone(), raw.clone())
+        if o.rules.get_view(key) is .Some(found) {
+            let rule = found.rule.clone()
+            o.used.insert(key)
+            return .Some(rule)
+        }
+    }
+    .None
+}
+
+/// One warning per override that never matched, with the closest key that would have.
+pub fn Overrides.unused(o: Overrides) -> Vec<str> {
+    let warnings: Vec<str> = []
+    for key in o.rules.keys_view() {
+        if o.used.contains(key) { continue }
+        let .Some(entry) = o.rules.get_view(key) else { continue }
+        let base = "Unused faker overrides: ${entry.source_key}"
+        warnings.push(match nearest(key, o.visited.keys_view()) {
+            .Some(near) => "${base}. Did you mean '${o.visited.get_cloned(near) ?? near}'?"
+            .None => base
+        })
+    }
+    warnings
+}
+
+/// The first candidate that contains the key or is part of it, or else the closest one within
+/// three edits and a third of the key's length.
+pub fn nearest(key: str, candidates: [str]) -> Option<str> {
+    for c in candidates {
+        if c.contains(key) || key.contains(c) { return .Some(c.clone()) }
+    }
+    let units = std.utf16.utf8_to_utf16(key)
+    let limit = std.num.min(3u64, units.len() / 3)
+    let best: Option<str> = .None
+    let best_distance = std.u64.MAX
+    for c in candidates {
+        let d = gengen.text.distance(units, std.utf16.utf8_to_utf16(c))
+        if d < best_distance {
+            best_distance = d
+            best = .Some(c.clone())
+        }
+    }
+    if best_distance <= limit { best } else { .None }
+}

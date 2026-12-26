@@ -1,0 +1,17 @@
+name: Setup Blood
+description: Installs the Blood version pinned in blood/workspace.blood, and what it needs to link WebAssembly.
+runs:
+  using: composite
+  steps:
+    - name: Install Blood
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' blood/workspace.blood)
+        curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/v${version}/tools/install/install.sh" -o "$RUNNER_TEMP/install-blood.sh"
+        sh "$RUNNER_TEMP/install-blood.sh" --version "$version"
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+    - name: Install Clang and wasm-ld
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y clang lld

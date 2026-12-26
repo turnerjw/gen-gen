@@ -1,0 +1,251 @@
+/// The generated functions.
+namespace gengen.emit;
+
+/// Objects nested deeper than this become `{} as T`.
+const MAX_DEPTH: u64 = 8
+
+pub struct Emitter {
+    /// Type text to the function that generates it.
+    priv functions: Map<str, str>
+    /// The types being written right now. Meeting one again means the type contains itself.
+    priv active: Set<str>
+    /// The arrays being written inside the innermost object. `type Json = string | Json[]` contains
+    /// itself without an object in between, so `active` alone wouldn't stop it.
+    priv arrays: Vec<str>
+    /// The unions being written inside the innermost object or array. TypeScript flattens a union in
+    /// a union, but an API schema can hold one that contains itself.
+    priv unions: Vec<str>
+    pub overrides: gengen.select.Overrides
+    priv has_strategy: bool
+    priv omit_optional: bool
+    priv warn_index_signatures: bool
+    priv warnings: Set<str>
+    priv paths: Set<str>
+}
+
+pub struct Output {
+    pub content: str
+    pub warnings: Vec<str>
+}
+
+pub fn functions(request: gengen.Request, targets: [gengen.Target]) -> Output needs { gengen.Host } fails { std.json.Bad } {
+    let names: Map<str, str> = Map.new()
+    for target in targets { names.insert(gengen.Host.describe(target.ty)?.text.clone(), target.function_name.clone()) }
+    let e = Emitter {
+        functions: names,
+        active: Set.new(),
+        arrays: [],
+        unions: [],
+        overrides: gengen.select.Overrides.new(request.overrides)?,
+        has_strategy: request.has_strategy,
+        omit_optional: request.omit_optional,
+        warn_index_signatures: request.warn_index_signatures,
+        warnings: Set.new(),
+        paths: Set.new(),
+    }
+    let sections: Vec<str> = []
+    for target in targets { sections.push(e.function(target)?) }
+    let content = "${override_paths(e.paths)}\n\n${gengen.runtime.helpers(request.deep_merge)}"
+    for section in sections {
+        content.push("\n\n")
+        content.push(section)
+    }
+    let warnings = [w.clone() for w in e.warnings.items_view()]
+    for w in e.overrides.unused() { warnings.push(w.clone()) }
+    Output { content, warnings }
+}
+
+priv fn override_paths(paths: Set<str>) -> str {
+    let sorted = [p.clone() for p in paths.items_view()]
+    sorted.sort_by { a, b => gengen.text.compare(a, b) }
+    let out = "export type FakerOverridePaths ="
+    if sorted.is_empty() { out.push(" never;") } else {
+        for p in sorted { out.push("\n  | ${gengen.text.quote(p)}") }
+        out.push("\n;")
+    }
+    out.push("\n\nexport type TypedFakerOverrides = {\n  [K in FakerOverridePaths | (string & {})]?: ((...args: any[]) => unknown) | string;\n};")
+    out
+}
+
+priv fn Emitter.function(mut e: Emitter, target: gengen.Target) -> str needs { gengen.Host } fails { std.json.Bad } {
+    let text = target.type_text
+    let name = target.function_name
+    let param = "${gengen.text.pascal_case(name)}CallbackParam"
+    let body = e.object(target.ty, 1, text, [])?
+    "export type ${param} = (helpers: GenGenHelpers<${text}>) => Partial<${text}>;\n\nexport function ${name}(overrides?: Partial<${text}> | ${param}): ${text} {\n  const base: ${text} = ${indent(body)};\n  const generate = __genGenCreateHelper(base);\n  return generate(overrides);\n}"
+}
+
+/// An object literal with a line per property.
+priv fn Emitter.object(mut e: Emitter, id: u32, depth: u64, root: str, path: [str]) -> str needs { gengen.Host } fails { std.json.Bad } {
+    let members = gengen.Host.members(id)?
+    e.note_index_signature(members, root, path)
+    e.literal(members, depth, root, path)?
+}
+
+priv fn Emitter.literal(mut e: Emitter, members: gengen.Members, depth: u64, root: str, path: [str]) -> str needs { gengen.Host } fails { std.json.Bad } {
+    let out = "{"
+    for p in members.properties {
+        if e.omit_optional && p.optional { continue }
+        let value = if p.ignored { ignored(gengen.Host.describe(p.ty)?) } else {
+            let inner = [s.clone() for s in path]
+            inner.push(p.name.clone())
+            e.value(p.ty, depth + 1, root, inner, p.declared)?
+        }
+        let key = if gengen.text.needs_quotes(p.name) { gengen.text.quote(p.name) } else { p.name.clone() }
+        out.push("\n  ${key}: ${indent(value)},")
+    }
+    out.push("\n}")
+    out
+}
+
+/// The value of a property marked with `@gen-gen-ignore`.
+priv fn ignored(t: gengen.Type) -> str {
+    if t.shape is .Object { "{} as ${t.text}" } else { "undefined as unknown as ${t.text}" }
+}
+
+priv fn indent(s: str) -> str { s.replace("\n", "\n  ") }
+
+priv fn Emitter.value(mut e: Emitter, id: u32, depth: u64, root: str, path: [str], declared: Option<str>) -> str needs { gengen.Host } fails { std.json.Bad } {
+    let t = gengen.Host.describe(id)?
+    if !path.is_empty() { e.paths.insert("${root}.${std.text.join([s.clone() for s in path], ".")}") }
+    let site = gengen.Site {
+        root_type_text: root.clone(),
+        property_path: [s.clone() for s in path],
+        type_text: t.text.clone(),
+        alias_type_text: t.alias.clone(),
+        declared_type_text: declared.clone(),
+    }
+    if e.overrides.find(site)? is .Some(rule) { return apply(rule) }
+    if e.has_strategy {
+        if gengen.Host.strategy(site)? is .Some(rule) { return apply(rule) }
+    }
+    match t.shape {
+        .Branded { base } => {
+            let value = primitive(base)
+            if t.text == base.name() { value } else { "${value} as ${t.text}" }
+        }
+        .Enum { values } => {
+            if values.len() == 1 { "${values[0]} as ${t.text}" } else { "${pick(values)} as ${t.text}" }
+        }
+        .Literal { value, .. } => value.clone()
+        .Primitive { of } => primitive(of)
+        .Null => "null"
+        .Undefined => "undefined"
+        .Union { members } => {
+            if e.unions.contains(t.text) { return "{} as ${t.text}" }
+            e.unions.push(t.text.clone())
+            let value = e.union(members, depth, root, path, declared)?
+            e.unions.truncate(e.unions.len() - 1)
+            value
+        }
+        .Array { item } => {
+            if e.arrays.contains(t.text) { return "[]" }
+            e.arrays.push(t.text.clone())
+            let unions = std.mem.take(mut e.unions)
+            let each = match item {
+                .Some(inner) => e.value(inner, depth + 1, root, path, declared)?
+                .None => primitive(.String)
+            }
+            e.unions = move unions
+            e.arrays.truncate(e.arrays.len() - 1)
+            let trimmed = each.trim()
+            let body = if trimmed.starts_with("{") && trimmed.ends_with("}") { "(${each})" } else { each }
+            "Array.from({ length: faker.number.int({ min: 1, max: 3 }) }, () => ${body})"
+        }
+        .Date => e.generated(t.text) ?? "faker.date.recent()"
+        .Any => e.generated(t.text) ?? "faker.word.noun() as any"
+        .Unknown => e.generated(t.text) ?? "faker.word.noun() as unknown"
+        .Opaque => e.generated(t.text) ?? "{} as ${t.text}"
+        .Object => {
+            if e.generated(t.text) is .Some(call) { return call }
+            if depth > MAX_DEPTH || e.active.contains(t.text) { return "{} as ${t.text}" }
+            e.active.insert(t.text.clone())
+            let members = gengen.Host.members(id)?
+            e.note_index_signature(members, root, path)
+            let arrays = std.mem.take(mut e.arrays)
+            let unions = std.mem.take(mut e.unions)
+            let nested = if members.properties.is_empty() { "{} as ${t.text}" } else {
+                e.literal(members, depth + 1, root, path)?
+            }
+            e.arrays = move arrays
+            e.unions = move unions
+            let _ = e.active.remove(t.text)
+            nested
+        }
+    }
+}
+
+priv fn Emitter.generated(e: Emitter, text: str) -> Option<str> {
+    match e.functions.get_view(text) { .Some(name) => .Some("${name}()"), .None => .None }
+}
+
+/// `T | null` is sometimes null. Other unions pick between their members, never null or undefined.
+priv fn Emitter.union(mut e: Emitter, members: [gengen.Member], depth: u64, root: str, path: [str], declared: Option<str>) -> str needs { gengen.Host } fails { std.json.Bad } {
+    let has_null = false
+    let has_undefined = false
+    let present: Vec<u32> = []
+    let literals: Vec<str> = []
+    let kinds: Vec<gengen.Primitive> = []
+    for m in members {
+        match m {
+            .Null => { has_null = true }
+            .Undefined => { has_undefined = true }
+            .Literal { of, value, ty } => {
+                present.push(ty)
+                kinds.push(of)
+                literals.push(value.clone())
+            }
+            .Other { ty } => present.push(ty)
+        }
+    }
+    if present.is_empty() { return "undefined" }
+    if present.len() == 1 && (has_null || has_undefined) {
+        let value = e.value(present[0], depth + 1, root, path, declared)?
+        return "faker.datatype.boolean() ? ${value} : ${if has_null { "null" } else { "undefined" }}"
+    }
+    if literals.len() == present.len() && all_same(kinds) {
+        if kinds[0] != .Boolean { return pick(literals) }
+        return if all_same(literals) { literals[0].clone() } else { primitive(.Boolean) }
+    }
+    let branches: Vec<str> = []
+    for id in present { branches.push(e.value(id, depth + 1, root, path, declared)?) }
+    pick(branches)
+}
+
+priv fn all_same<T: Eq>(items: [T]) -> bool {
+    for item in items { if item != items[0] { return false } }
+    true
+}
+
+priv fn pick(values: Vec<str>) -> str { "faker.helpers.arrayElement([${std.text.join(values, ", ")}])" }
+
+priv fn apply(rule: gengen.Rule) -> str {
+    match rule.invoke_mode {
+        .Raw => rule.expression.clone()
+        .Call => "(${rule.expression})()"
+        .CallWithFaker => "(${rule.expression})(faker)"
+    }
+}
+
+priv fn primitive(p: gengen.Primitive) -> str {
+    match p {
+        .String => "faker.word.noun()"
+        .Number => "faker.number.int({ min: 1, max: 1000 })"
+        .Boolean => "faker.datatype.boolean()"
+        .Bigint => "BigInt(faker.number.int({ min: 1, max: 1000 }))"
+    }
+}
+
+pub fn gengen.Primitive.name(p: gengen.Primitive) -> str {
+    match p { .String => "string", .Number => "number", .Boolean => "boolean", .Bigint => "bigint" }
+}
+
+priv fn Emitter.note_index_signature(mut e: Emitter, m: gengen.Members, root: str, path: [str]) {
+    if !e.warn_index_signatures || !(m.string_index || m.number_index) { return }
+    let kind = if m.string_index && m.number_index { "string/number" } else {
+        if m.string_index { "string" } else { "number" }
+    }
+    let place = root.clone()
+    for part in path { place.push(".${part}") }
+    let _ = e.warnings.insert("Index signature (${kind}) not materialized at ${place}.")
+}

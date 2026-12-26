@@ -1,0 +1,137 @@
+namespace gengen;
+
+/// What the generator can do with a type. The host picks the first variant that fits, in the order
+/// `Branded`, `Enum`, literals, primitives, `Union`, `Array`, `Date`, `Any`, `Unknown`, `Object`.
+@derive(std.Json, Eq, Show)
+@std.Json(tag: "kind", rename_all: "camelCase")
+pub enum Shape {
+    /// A primitive intersected with a brand, such as `string & { __brand: "Id" }`.
+    Branded { base: Primitive }
+    /// Every member's value as a JavaScript expression.
+    Enum { values: Vec<str> }
+    /// A string, number or boolean literal as a JavaScript expression.
+    Literal { of: Primitive, value: str }
+    Primitive { of: Primitive }
+    Null
+    Undefined
+    Union { members: Vec<Member> }
+    /// An array or a tuple. A tuple uses its first element's type.
+    Array { item: Option<u32> }
+    Date
+    Any
+    Unknown
+    Object
+    /// Anything gen-gen can't build a value for, such as a template literal type.
+    Opaque
+}
+
+/// A union's member, told apart without describing its type: describing a type can change the order
+/// TypeScript lists other unions in, and so the generated file.
+@derive(std.Json, Eq, Show)
+@std.Json(tag: "kind", rename_all: "camelCase")
+pub enum Member {
+    Null
+    Undefined
+    Literal { of: Primitive, value: str, ty: u32 }
+    Other { ty: u32 }
+}
+
+@derive(std.Json, Copy, Eq, Show)
+@std.Json(rename_all: "lowercase")
+pub enum Primitive { String, Number, Boolean, Bigint }
+
+@derive(std.Json, Eq, Show)
+pub struct Type {
+    pub text: str
+    pub alias: Option<str>
+    pub shape: Shape
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Property {
+    pub name: str
+    pub ty: u32
+    /// The type as written in the source, before it is resolved.
+    pub declared: Option<str>
+    pub optional: bool = false
+    /// Marked with `@gen-gen-ignore`.
+    pub ignored: bool = false
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Members {
+    pub properties: Vec<Property>
+    pub string_index: bool = false
+    pub number_index: bool = false
+}
+
+/// Where a value is about to be generated. Overrides match on it and `FakerStrategy` receives it.
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Site {
+    pub root_type_text: str
+    pub property_path: Vec<str>
+    pub type_text: str
+    pub alias_type_text: Option<str>
+    pub declared_type_text: Option<str>
+}
+
+@derive(std.Json, Copy, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub enum Invoke { Raw, Call, CallWithFaker }
+
+/// A Faker expression the user supplied, and how to turn it into a value.
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Rule {
+    pub expression: str
+    pub invoke_mode: Invoke
+}
+
+/// Everything the generator asks its host. It asks for one type at a time, so a type behind an
+/// override is never read: a DOM or library type can be thousands of types deep. An id stands for a
+/// type the host may not have resolved yet.
+pub service Host {
+    fn describe(id: u32) -> Type fails { std.json.Bad }
+    fn members(id: u32) -> Members fails { std.json.Bad }
+    fn strategy(site: Site) -> Option<Rule> fails { std.json.Bad }
+    /// JavaScript's `toLowerCase`, asked only for text that isn't ASCII. It follows rules that
+    /// `std.text.lower` doesn't, such as a different letter for a Greek sigma that ends a word.
+    fn lower(text: str) -> str fails { std.json.Bad }
+}
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Target {
+    pub function_name: str
+    pub type_text: str
+    pub ty: u32
+}
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Override {
+    pub source_key: str
+    pub rule: Rule
+}
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Request {
+    pub source: str
+    pub marker: str
+    pub targets: Vec<Target>
+    pub include: Vec<str>
+    pub exclude: Vec<str>
+    pub overrides: Vec<Override>
+    pub has_strategy: bool
+    pub deep_merge: bool
+    pub omit_optional: bool
+    pub warn_index_signatures: bool
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Response {
+    pub content: str
+    pub warnings: Vec<str>
+}

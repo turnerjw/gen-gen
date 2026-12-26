@@ -1,0 +1,40 @@
+namespace gengen.text;
+
+test "pascal_case starts a word at each letter or digit after a removed run" {
+    assert pascal_case("generateUser") == "GenerateUser"
+    assert pascal_case("generate_user-name") == "GenerateUserName"
+    assert pascal_case("generate\u{c9}psilon") == "GeneratePsilon"
+}
+
+test "needs_quotes accepts only ASCII identifiers" {
+    for name in ["a", "_a", "$$ref", "A1"] { assert !needs_quotes(name) }
+    for name in ["", "1a", "a-b", "a b", "na\u{ef}ve"] { assert needs_quotes(name) }
+}
+
+test "compare orders by UTF-16 code unit, so an emoji sorts before U+E000" {
+    assert compare("\u{1f3b2}", "\u{e000}") is .Less
+    assert compare("a", "ab") is .Less
+    assert compare("b", "ab") is .Greater
+    assert compare("ab", "ab") is .Equal
+}
+
+priv fn units(s: str) -> Vec<u16> { std.utf16.utf8_to_utf16(s) }
+
+test "distance counts single edits" {
+    assert distance(units("naem"), units("name")) == 2
+    assert distance(units(""), units("abc")) == 3
+    assert distance(units("abc"), units("abc")) == 0
+}
+
+priv fn word(mut t: std.Tape) -> Vec<u16> { [t.pick(3).to_u16() for _ in 0..t.pick(7)] }
+
+test "distance is symmetric, and bounded by the lengths" {
+    verify.property(seed: 11, trials: 400) { mut t =>
+        let a = word(mut t)
+        let b = word(mut t)
+        let d = distance(a, b)
+        let longer = std.num.max(a.len(), b.len())
+        let shorter = std.num.min(a.len(), b.len())
+        d == distance(b, a) && d <= longer && d >= longer - shorter && (d == 0) == (a == b)
+    }
+}

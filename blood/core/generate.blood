@@ -1,0 +1,11 @@
+namespace gengen;
+
+/// The user's file with its generated section brought up to date.
+pub fn generate(request: Request) -> Response needs { Host } fails { std.json.Bad } {
+    let selection = gengen.select.targets(request.targets, request.include, request.exclude)?
+    let emitted = gengen.emit.functions(request, selection.targets)?
+    let warnings = [w.clone() for w in selection.warnings]
+    for w in emitted.warnings { warnings.push(w.clone()) }
+    let source = gengen.source.ensure_faker_import(request.source)
+    Response { content: gengen.source.replace_generated(source, emitted.content, request.marker), warnings }
+}
